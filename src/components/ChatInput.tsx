@@ -75,7 +75,8 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
         });
         if (!res.ok) {
           const err = await res.json();
-          throw new Error(err.error || err.details || 'Failed to parse PDF');
+          const msg = err.details ? `${err.error}: ${err.details}` : err.error || 'Failed to parse PDF';
+          throw new Error(msg);
         }
         const data = await res.json();
         setFiles((prev) => [...prev, { name: file.name, content: data.text }]);

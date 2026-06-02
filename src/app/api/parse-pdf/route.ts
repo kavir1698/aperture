@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import path from 'path';
+import { pathToFileURL } from 'url';
 
 let pdfjsLib: typeof import('pdfjs-dist') | null = null;
 let pdfjsInitError: string | null = null;
@@ -8,8 +10,9 @@ async function getPdfJs() {
   if (pdfjsLib) return pdfjsLib;
   try {
     pdfjsLib = await import('pdfjs-dist');
-    // Disable worker for server-side text extraction
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    // Set workerSrc to the actual worker file for server-side text extraction
+    const workerPath = path.resolve(process.cwd(), 'node_modules/pdfjs-dist/build/pdf.worker.mjs');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
   } catch (err) {
     pdfjsInitError = `pdfjs-dist import failed: ${String(err)}`;
     throw new Error(pdfjsInitError);
@@ -65,6 +68,9 @@ export async function POST(request: NextRequest) {
       pdf = await loadingTask.promise;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      const stack = err instanceof Error ? err.stack : undefined;
+      console.error('[parse-pdf] getDocument failed:', msg);
+      if (stack) console.error('[parse-pdf] Stack:', stack);
       return NextResponse.json(
         { error: 'Failed to open PDF document', details: msg },
         { status: 400 }
