@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { ChatMessage, ToolCall } from '@/lib/types';
 import {
   isImageGenerationModel as isImageModel,
-  extractBase64ImagesFromContent,
+  extractImagesFromContent,
 } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import MessageCard from './MessageCard';
@@ -110,11 +110,19 @@ export default function ChatCanvas() {
       const data = await res.json();
       if (data.error && data.error.includes('not connected')) {
         // Auto-connect
-        await fetch('/api/mcp', {
+        const connectRes = await fetch('/api/mcp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'connect', serverConfig }),
         });
+        const connectData = await connectRes.json();
+        if (!connectData.success || connectData.error) {
+          console.warn(
+            `[MCP] Failed to auto-connect ${serverConfig.name}:`,
+            connectData.error || connectData
+          );
+          return false;
+        }
         return true; // Reconnected
       }
       return !data.error;
@@ -224,11 +232,12 @@ export default function ChatCanvas() {
       reader: ReadableStreamDefaultReader<Uint8Array>,
       assistantId: string,
       decoder: TextDecoder
-    ): Promise<{ fullContent: string; toolCalls: ToolCall[] | undefined }> => {
+    ): Promise<{ fullContent: string; toolCalls: ToolCall[] | undefined; images: string[] }> => {
       let fullContent = '';
       let toolCalls: ToolCall[] | undefined;
       let buffer = '';
       let lastMessageContent = '';
+      let lastMessageImages: string[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -263,6 +272,15 @@ export default function ChatCanvas() {
             if (msgContent) {
               lastMessageContent = msgContent;
             }
+
+            // Capture dedicated images array from message (some providers use this)
+            const msgImages = parsed.choices?.[0]?.message?.images;
+            if (msgImages && Array.isArray(msgImages)) {
+              lastMessageImages = msgImages.map(
+                (img: { image_url?: { url?: string }; url?: string }) =>
+                  img.image_url?.url || img.url || ''
+              ).filter(Boolean);
+            }
           } catch {}
         }
       }
@@ -282,19 +300,33 @@ export default function ChatCanvas() {
             if (msgContent) {
               lastMessageContent = msgContent;
             }
+            const msgImages = parsed.choices?.[0]?.message?.images;
+            if (msgImages && Array.isArray(msgImages)) {
+              lastMessageImages = msgImages.map(
+                (img: { image_url?: { url?: string }; url?: string }) =>
+                  img.image_url?.url || img.url || ''
+              ).filter(Boolean);
+            }
           } catch {}
         }
       }
 
-      // Use the last non-delta message content if no streaming content was received
-      if (!fullContent && lastMessageContent) {
-        fullContent = lastMessageContent;
-        appendStreamingContent(lastMessageContent);
+      // Merge non-delta message content. Image models stream brief text deltas
+      // then send the actual image URL in a final non-delta message.content.
+      // We must not discard that image content just because we received text deltas.
+      if (lastMessageContent) {
+        if (!fullContent) {
+          fullContent = lastMessageContent;
+          appendStreamingContent(lastMessageContent);
+        } else if (lastMessageContent !== fullContent) {
+          fullContent = lastMessageContent;
+          setStreamingContent(lastMessageContent);
+        }
       }
 
-      return { fullContent, toolCalls };
+      return { fullContent, toolCalls, images: lastMessageImages };
     },
-    [appendStreamingContent]
+    [appendStreamingContent, setStreamingContent]
   );
 
   const handleSend = useCallback(
@@ -395,10 +427,18 @@ export default function ChatCanvas() {
         const streamResult = await streamResponse(reader, assistantId, decoder);
         let fullContent = streamResult.fullContent;
         const { toolCalls } = streamResult;
+        const streamImages = streamResult.images || [];
 
-        // Non-streaming fallback when streaming returned no content
-        // (common for image models where base64 images arrive in final message, not deltas)
-        if (!fullContent) {
+        if (streamImages.length > 0) {
+          updateMessageImages(activeChatId, assistantId, streamImages);
+        }
+
+        // Non-streaming fallback when streaming returned no content, or when
+        // an image model streamed text but no image data was included.
+        const hasImageData = extractImagesFromContent(fullContent).length > 0;
+        const needsFallback = !fullContent || (isImageModelSelected && fullContent && !hasImageData);
+
+        if (needsFallback) {
           setStreamingContent(isImageModelSelected ? 'Generating image...' : 'Waiting for response...');
           const fallbackPayload: Record<string, unknown> = {
             model: modelIdForChat,
@@ -422,15 +462,29 @@ export default function ChatCanvas() {
 
           if (fallbackRes.ok) {
             const fallbackData = await fallbackRes.json();
-            fullContent = fallbackData.choices?.[0]?.message?.content || '';
-            if (fullContent) {
-              appendStreamingContent(fullContent);
+            const fallbackContent = fallbackData.choices?.[0]?.message?.content || '';
+            // Also check for dedicated images array from OpenRouter
+            const fallbackImages = fallbackData.choices?.[0]?.message?.images || [];
+
+            if (fallbackContent) {
+              setStreamingContent(fallbackContent);
+              fullContent = fallbackContent;
+            }
+
+            if (fallbackImages.length > 0) {
+              const imageUrls = fallbackImages.map(
+                (img: { image_url?: { url?: string }; url?: string }) =>
+                  img.image_url?.url || img.url || ''
+              ).filter(Boolean);
+              if (imageUrls.length > 0) {
+                updateMessageImages(activeChatId, assistantId, imageUrls);
+              }
             }
           }
         }
 
         // Extract images from content
-        const contentImages = extractBase64ImagesFromContent(fullContent);
+        const contentImages = extractImagesFromContent(fullContent);
         if (contentImages.length > 0) {
           updateMessageImages(activeChatId, assistantId, contentImages);
         }
@@ -551,7 +605,6 @@ export default function ChatCanvas() {
       updateMessageImages,
       setLoading,
       setStreamingContent,
-      appendStreamingContent,
       modelIdForChat,
       chatSystemPrompt,
       buildMultimodalContent,
@@ -584,13 +637,15 @@ export default function ChatCanvas() {
   const handleResend = useCallback(
     (messageId: string) => {
       if (!activeChatId) return;
-      truncateAfter(activeChatId, messageId);
       const msg = messages.find((m) => m.id === messageId);
-      if (msg && msg.role === 'user') {
-        handleSend(msg.content, msg.images || [], msg.files || []);
-      }
+      if (!msg || msg.role !== 'user') return;
+      // Keep conversation up to but NOT including this message,
+      // then resend its content as a new message
+      truncateAfter(activeChatId, messageId);
+      deleteMessage(activeChatId, messageId);
+      handleSend(msg.content, msg.images || [], msg.files || []);
     },
-    [activeChatId, truncateAfter, messages, handleSend]
+    [activeChatId, truncateAfter, deleteMessage, messages, handleSend]
   );
 
   const handleDelete = useCallback(

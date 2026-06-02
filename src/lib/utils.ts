@@ -63,19 +63,40 @@ export function isImageGenerationModel(modelId: string): boolean {
 }
 
 export function extractBase64ImagesFromContent(content: string): string[] {
+  return extractImagesFromContent(content);
+}
+
+export function extractImagesFromContent(content: string): string[] {
   const images: string[] = [];
-  const pattern = /!\[.*?\]\((data:image\/[^;]+;base64,[^)]+)\)/g;
+  // Match all markdown image syntax: ![alt](url)
+  const mdPattern = /!\[.*?\]\(([^)]+)\)/g;
   let match;
-  while ((match = pattern.exec(content)) !== null) {
-    const full = match[1];
-    const b64 = full.split(",")[1];
-    if (b64) images.push(b64);
+  while ((match = mdPattern.exec(content)) !== null) {
+    const url = match[1];
+    if (url.startsWith('data:image/') || isImageUrl(url)) {
+      images.push(url);
+    }
   }
-  const rawPattern = /data:image\/[^;]+;base64,([A-Za-z0-9+/=]+)/g;
-  while ((match = rawPattern.exec(content)) !== null) {
-    if (!images.includes(match[1])) {
-      images.push(match[1]);
+  // Match raw data URIs
+  const rawDataPattern = /data:image\/[^;]+;base64,[A-Za-z0-9+/=]+/g;
+  while ((match = rawDataPattern.exec(content)) !== null) {
+    if (!images.includes(match[0])) {
+      images.push(match[0]);
+    }
+  }
+  // Match raw image URLs in plain text (not already inside markdown)
+  const rawUrlPattern = /https?:\/\/[^\s<>"']+\.(?:png|jpg|jpeg|gif|webp|bmp|svg)(?:\?[^\s<>"']*)?/gi;
+  while ((match = rawUrlPattern.exec(content)) !== null) {
+    if (!images.includes(match[0])) {
+      images.push(match[0]);
     }
   }
   return images;
+}
+
+function isImageUrl(url: string): boolean {
+  return /^https?:\/\/.+\.(png|jpg|jpeg|gif|webp|bmp|svg)(\?.*)?$/i.test(url) ||
+    url.includes('openrouter.ai') ||
+    url.includes('cdn.openrouter') ||
+    url.includes('image-generation');
 }

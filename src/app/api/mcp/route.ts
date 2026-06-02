@@ -11,16 +11,25 @@ const activeProcesses = new Map<string, MCPProcess>();
 
 async function sendMcpRequest(proc: MCPProcess, method: string, params?: unknown) {
   if (proc.type === 'remote' && proc.url) {
+    const isNotification = method.startsWith('notifications/');
+    const body: Record<string, unknown> = {
+      jsonrpc: '2.0',
+      method,
+      params,
+    };
+    if (!isNotification) {
+      body.id = Date.now();
+    }
     const res = await fetch(proc.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: Date.now(),
-        method,
-        params,
-      }),
+      body: JSON.stringify(body),
     });
+    // Notifications expect no response; if the server returns one, handle it gracefully
+    if (isNotification) {
+      const text = await res.text().catch(() => '');
+      return text ? JSON.parse(text) : {};
+    }
     return res.json();
   }
   return { error: 'Local MCP not supported in serverless; use remote SSE endpoints' };
@@ -60,6 +69,17 @@ export async function POST(request: NextRequest) {
           capabilities: { tools: {} },
           clientInfo: { name: 'chatui', version: '0.1.0' },
         });
+
+        if (initResult.error) {
+          activeProcesses.delete(id);
+          return NextResponse.json(
+            { success: false, error: `MCP initialize failed: ${initResult.error}` },
+            { status: 400 }
+          );
+        }
+
+        // MCP protocol requires a notifications/initialized after initialize
+        await sendMcpRequest(proc, 'notifications/initialized');
 
         return NextResponse.json({ success: true, id, initResult });
       }

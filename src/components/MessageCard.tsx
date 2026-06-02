@@ -174,13 +174,13 @@ export default function MessageCard({
                 {message.images.map((img, idx) => (
                   <img
                     key={idx}
-                    src={`data:image/png;base64,${img}`}
+                    src={img}
                     alt={`Generated ${idx + 1}`}
                     className="max-h-64 rounded-lg border border-zinc-700 cursor-pointer hover:border-zinc-500 transition-colors"
                     onClick={() => {
                       const w = window.open('', '_blank');
                       if (w) {
-                        w.document.write(`<img src="data:image/png;base64,${img}" style="max-width:100%;height:auto"/>`);
+                        w.document.write(`<img src="${img}" style="max-width:100%;height:auto"/>`);
                       }
                     }}
                   />
