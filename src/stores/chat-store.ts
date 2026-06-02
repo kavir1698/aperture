@@ -93,7 +93,9 @@ export const useChatStore = create<ChatState>()(
               ? {
                   ...s,
                   messages: s.messages.map((m) =>
-                    m.id === messageId ? { ...m, content, edited: true } : m
+                    m.id === messageId
+                      ? { ...m, content, edited: m.content !== '' && m.content !== content }
+                      : m
                   ),
                   updatedAt: Date.now(),
                 }
@@ -107,7 +109,7 @@ export const useChatStore = create<ChatState>()(
               ? {
                   ...s,
                   messages: s.messages.map((m) =>
-                    m.id === messageId ? { ...m, images, edited: true } : m
+                    m.id === messageId ? { ...m, images } : m
                   ),
                   updatedAt: Date.now(),
                 }

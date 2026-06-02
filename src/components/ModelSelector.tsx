@@ -48,16 +48,17 @@ export default function ModelSelector() {
           <Loader2 size={14} className="animate-spin text-zinc-500" />
         ) : (
           <>
-            <button
+            <span
               onClick={(e) => {
                 e.stopPropagation();
                 bumpFetchVersion();
               }}
-              className="p-0.5 hover:bg-zinc-600 rounded text-zinc-500 hover:text-zinc-200 transition-colors"
+              className="p-0.5 hover:bg-zinc-600 rounded text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
               title="Refresh models"
+              role="button"
             >
               <RefreshCw size={14} />
-            </button>
+            </span>
             <ChevronDown size={14} className="text-zinc-500 shrink-0" />
           </>
         )}

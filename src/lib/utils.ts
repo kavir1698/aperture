@@ -53,6 +53,10 @@ export function isImageGenerationModel(modelId: string): boolean {
     "playai",
     "recraft",
     "ideogram",
+    "gemini",
+    "imagen",
+    "image",
+    "stable",
   ];
   const lower = modelId.toLowerCase();
   return imageModels.some((m) => lower.includes(m));

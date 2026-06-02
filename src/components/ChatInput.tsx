@@ -1,15 +1,16 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Send, Paperclip, Image, X, FileText, Loader2, AlertTriangle } from 'lucide-react';
+import { Send, Paperclip, Image, X, FileText, Loader2, AlertTriangle, Square } from 'lucide-react';
 import { fileToBase64, readTextFile, isPdfFile } from '@/lib/utils';
 
 interface ChatInputProps {
   onSend: (content: string, images: string[], files: { name: string; content: string }[]) => void;
   isLoading: boolean;
+  onStop: () => void;
 }
 
-export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
+export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps) {
   const [input, setInput] = useState('');
   const [images, setImages] = useState<{ name: string; base64: string; mimeType: string }[]>([]);
   const [files, setFiles] = useState<{ name: string; content: string }[]>([]);
@@ -74,7 +75,7 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
         });
         if (!res.ok) {
           const err = await res.json();
-          throw new Error(err.error || 'Failed to parse PDF');
+          throw new Error(err.error || err.details || 'Failed to parse PDF');
         }
         const data = await res.json();
         setFiles((prev) => [...prev, { name: file.name, content: data.text }]);
@@ -206,6 +207,15 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
             <Send size={18} />
           )}
         </button>
+        {isLoading && (
+          <button
+            onClick={onStop}
+            className="p-2.5 bg-red-600 hover:bg-red-700 rounded-xl text-white transition-colors"
+            title="Stop generation"
+          >
+            <Square size={18} />
+          </button>
+        )}
       </div>
     </div>
   );

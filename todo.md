@@ -1,0 +1,4 @@
+- [ ] when i ask to create an image, it takes a few seconds, it even shows the messag `Creating image...`, but then it doesn't show anything.
+- [ ] i get `failed to parse pdf`
+- [ ] The model doesn't see MCP server added. I confirm this server is working in another app. when i ask it, it says `I understand you want me to use a file system MCP (Model Context Protocol) tool to list your files. However, I currently don’t have access to any file system MCP tools in this environment to perform that action for you.`
+- [ ] when we have "resend from here", it should only resend from there. right now, it copies the message again and then resends it, which means we have the same message twice in the conversation.

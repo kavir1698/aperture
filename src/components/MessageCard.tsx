@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw, Trash2, RefreshCw } from 'lucide-react';
+import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw, Trash2, RefreshCw, Copy, Check } from 'lucide-react';
 import type { ChatMessage } from '@/lib/types';
 import { formatTimestamp } from '@/lib/utils';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -25,12 +25,19 @@ export default function MessageCard({
 }: MessageCardProps) {
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
+  const [copied, setCopied] = useState(false);
 
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
   const isSystem = message.role === 'system';
 
   if (isSystem) return null;
+
+  const handleCopyContent = () => {
+    navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   const handleSaveEdit = () => {
     if (editContent.trim() !== message.content) {
@@ -78,6 +85,15 @@ export default function MessageCard({
           )}
 
           <div className="flex items-center gap-0.5 ml-auto">
+            {!editing && (
+              <button
+                onClick={handleCopyContent}
+                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-600 hover:text-zinc-300 transition-colors"
+                title={copied ? 'Copied!' : 'Copy message'}
+              >
+                {copied ? <Check size={11} className="text-green-400" /> : <Copy size={11} />}
+              </button>
+            )}
             {!editing && isUser && (
               <button
                 onClick={() => {

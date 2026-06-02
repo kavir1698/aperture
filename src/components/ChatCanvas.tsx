@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { useChatStore } from '@/stores/chat-store';
 import { useConfigStore } from '@/stores/config-store';
 import { useModelStore } from '@/stores/model-store';
@@ -10,10 +10,11 @@ import {
   isImageGenerationModel as isImageModel,
   extractBase64ImagesFromContent,
 } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import MessageCard from './MessageCard';
 import ChatInput from './ChatInput';
 import MarkdownRenderer from './MarkdownRenderer';
-import { Bot, AlertCircle, Sparkles } from 'lucide-react';
+import { Bot, AlertCircle, Sparkles, Search, ChevronDown } from 'lucide-react';
 
 export default function ChatCanvas() {
   const {
@@ -36,6 +37,10 @@ export default function ChatCanvas() {
   const models = useModelStore((s) => s.models);
   const selectedModelId = useModelStore((s) => s.selectedModelId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const [modelSearchOpen, setModelSearchOpen] = useState(false);
+  const [modelSearchQuery, setModelSearchQuery] = useState('');
 
   const session = sessions.find((s) => s.id === activeChatId);
   const messages = useMemo(() => session?.messages ?? [], [session?.messages]);
@@ -46,6 +51,16 @@ export default function ChatCanvas() {
     return models.find((m) => m.id === modelIdForChat)?.name || modelIdForChat.split('/').pop() || modelIdForChat;
   }, [models, modelIdForChat]);
 
+  const filteredModels = useMemo(() => {
+    if (!modelSearchQuery) return models;
+    const q = modelSearchQuery.toLowerCase();
+    return models.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q)
+    );
+  }, [models, modelSearchQuery]);
+
   const chatSystemPrompt = useMemo(() => {
     if (!chatSystemPromptId) return null;
     return systemPrompts.find((p) => p.id === chatSystemPromptId) || null;
@@ -54,6 +69,19 @@ export default function ChatCanvas() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent]);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (modelDropdownRef.current && !modelDropdownRef.current.contains(e.target as Node)) {
+        setModelSearchOpen(false);
+        setModelSearchQuery('');
+      }
+    }
+    if (modelSearchOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [modelSearchOpen]);
 
   const buildMultimodalContent = useCallback(
     (text: string, images: string[]): (Record<string, unknown> | string)[] => {
@@ -72,6 +100,28 @@ export default function ChatCanvas() {
     []
   );
 
+  const ensureMcpConnected = useCallback(
+    async (serverId: string, serverConfig: { id: string; name: string; type: string; url?: string }) => {
+      const res = await fetch('/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'listTools', serverId }),
+      });
+      const data = await res.json();
+      if (data.error && data.error.includes('not connected')) {
+        // Auto-connect
+        await fetch('/api/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'connect', serverConfig }),
+        });
+        return true; // Reconnected
+      }
+      return !data.error;
+    },
+    []
+  );
+
   const fetchMcpTools = useCallback(async () => {
     const enabledServers = mcpServers.filter((s) => s.enabled);
     if (enabledServers.length === 0) return [];
@@ -79,6 +129,8 @@ export default function ChatCanvas() {
     const allTools: Record<string, unknown>[] = [];
     for (const server of enabledServers) {
       try {
+        await ensureMcpConnected(server.id, server);
+
         const res = await fetch('/api/mcp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -96,10 +148,12 @@ export default function ChatCanvas() {
             },
           });
         }
-      } catch {}
+      } catch (err) {
+        console.warn(`[MCP] Failed to fetch tools from ${server.name}:`, err);
+      }
     }
     return allTools;
-  }, [mcpServers]);
+  }, [mcpServers, ensureMcpConnected]);
 
   const executeMcpTools = useCallback(
     async (toolCalls: ToolCall[]) => {
@@ -113,6 +167,9 @@ export default function ChatCanvas() {
 
           for (const server of enabledServers) {
             try {
+              // Auto-connect if server is not connected
+              await ensureMcpConnected(server.id, server);
+
               const toolsRes = await fetch('/api/mcp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -159,7 +216,7 @@ export default function ChatCanvas() {
 
       return results;
     },
-    [mcpServers]
+    [mcpServers, ensureMcpConnected]
   );
 
   const streamResponse = useCallback(
@@ -171,6 +228,7 @@ export default function ChatCanvas() {
       let fullContent = '';
       let toolCalls: ToolCall[] | undefined;
       let buffer = '';
+      let lastMessageContent = '';
 
       while (true) {
         const { done, value } = await reader.read();
@@ -199,25 +257,39 @@ export default function ChatCanvas() {
               fullContent += delta.content;
               appendStreamingContent(delta.content);
             }
+
+            // Also capture non-delta message content (image models may return final content this way)
+            const msgContent = parsed.choices?.[0]?.message?.content;
+            if (msgContent) {
+              lastMessageContent = msgContent;
+            }
           } catch {}
         }
       }
 
-      // Also check final message for content (image models may put images here)
-      if (!fullContent) {
-        try {
-          if (buffer.trim().startsWith('data: ')) {
-            const finalData = buffer.trim().slice(6);
-            if (finalData !== '[DONE]') {
-              const parsed = JSON.parse(finalData);
-              const messageContent = parsed.choices?.[0]?.message?.content;
-              if (messageContent) {
-                fullContent = messageContent;
-                appendStreamingContent(messageContent);
-              }
+      // Process final buffer for any remaining data
+      if (buffer.trim().startsWith('data: ')) {
+        const finalData = buffer.trim().slice(6);
+        if (finalData !== '[DONE]') {
+          try {
+            const parsed = JSON.parse(finalData);
+            const deltaContent = parsed.choices?.[0]?.delta?.content;
+            if (deltaContent) {
+              fullContent += deltaContent;
+              appendStreamingContent(deltaContent);
             }
-          }
-        } catch {}
+            const msgContent = parsed.choices?.[0]?.message?.content;
+            if (msgContent) {
+              lastMessageContent = msgContent;
+            }
+          } catch {}
+        }
+      }
+
+      // Use the last non-delta message content if no streaming content was received
+      if (!fullContent && lastMessageContent) {
+        fullContent = lastMessageContent;
+        appendStreamingContent(lastMessageContent);
       }
 
       return { fullContent, toolCalls };
@@ -254,6 +326,10 @@ export default function ChatCanvas() {
 
       setLoading(true);
       setStreamingContent('');
+
+      // Create abort controller for stopping generation
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       const isImageModelSelected = isImageModel(modelIdForChat);
 
@@ -298,6 +374,7 @@ export default function ChatCanvas() {
             'x-openrouter-key': apiKey,
           },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
 
         if (!res.ok) {
@@ -319,15 +396,18 @@ export default function ChatCanvas() {
         let fullContent = streamResult.fullContent;
         const { toolCalls } = streamResult;
 
-        // Non-streaming fallback for image models when content is empty
-        if (!fullContent && isImageModelSelected) {
-          setStreamingContent('Generating image...');
+        // Non-streaming fallback when streaming returned no content
+        // (common for image models where base64 images arrive in final message, not deltas)
+        if (!fullContent) {
+          setStreamingContent(isImageModelSelected ? 'Generating image...' : 'Waiting for response...');
           const fallbackPayload: Record<string, unknown> = {
             model: modelIdForChat,
             messages: payloadMessages,
             stream: false,
-            modalities: ['image', 'text'],
           };
+          if (isImageModelSelected) {
+            fallbackPayload.modalities = ['image', 'text'];
+          }
           if (mcpTools.length > 0) fallbackPayload.tools = mcpTools;
 
           const fallbackRes = await fetch('/api/chat', {
@@ -337,12 +417,15 @@ export default function ChatCanvas() {
               'x-openrouter-key': apiKey,
             },
             body: JSON.stringify(fallbackPayload),
+            signal: controller.signal,
           });
 
           if (fallbackRes.ok) {
             const fallbackData = await fallbackRes.json();
             fullContent = fallbackData.choices?.[0]?.message?.content || '';
-            appendStreamingContent(fullContent);
+            if (fullContent) {
+              appendStreamingContent(fullContent);
+            }
           }
         }
 
@@ -417,6 +500,7 @@ export default function ChatCanvas() {
                 'x-openrouter-key': apiKey,
               },
               body: JSON.stringify(followPayload),
+              signal: controller.signal,
             });
 
             if (followRes.ok) {
@@ -441,13 +525,21 @@ export default function ChatCanvas() {
           updateMessage(activeChatId, assistantId, fullContent);
         }
       } catch (err) {
-        updateMessage(
-          activeChatId,
-          assistantId,
-          `Error: ${String(err)}`
-        );
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          // User stopped generation — keep whatever content was streamed so far
+          updateMessage(activeChatId, assistantId, 'Generation stopped.');
+        } else {
+          updateMessage(
+            activeChatId,
+            assistantId,
+            `Error: ${String(err)}`
+          );
+        }
       }
 
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setLoading(false);
       setStreamingContent('');
     },
@@ -468,6 +560,10 @@ export default function ChatCanvas() {
       streamResponse,
     ]
   );
+
+  const handleStop = useCallback(() => {
+    abortControllerRef.current?.abort();
+  }, []);
 
   const handleEdit = useCallback(
     (messageId: string, newContent: string) => {
@@ -568,17 +664,58 @@ export default function ChatCanvas() {
               </option>
             ))}
           </select>
-          <select
-            value={session?.modelId || selectedModelId}
-            onChange={(e) => setChatModel(activeChatId, e.target.value)}
-            className="bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-300 outline-none focus:border-blue-500 max-w-[160px] truncate"
-          >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative" ref={modelDropdownRef}>
+            <button
+              onClick={() => {
+                setModelSearchOpen(!modelSearchOpen);
+                setModelSearchQuery('');
+              }}
+              className="flex items-center gap-1 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-300 hover:border-zinc-600 transition-colors max-w-[160px] truncate"
+            >
+              <span className="truncate">{modelName}</span>
+              <ChevronDown size={10} className="text-zinc-500 shrink-0" />
+            </button>
+            {modelSearchOpen && (
+              <div className="absolute top-full right-0 mt-1 w-64 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl z-50 max-h-72 flex flex-col">
+                <div className="p-2 border-b border-zinc-700">
+                  <div className="flex items-center gap-2 px-2 py-1 bg-zinc-900 rounded">
+                    <Search size={12} className="text-zinc-500" />
+                    <input
+                      type="text"
+                      value={modelSearchQuery}
+                      onChange={(e) => setModelSearchQuery(e.target.value)}
+                      placeholder="Search models..."
+                      className="bg-transparent text-xs text-zinc-200 outline-none flex-1 placeholder:text-zinc-500"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                <div className="overflow-y-auto flex-1">
+                  {filteredModels.length === 0 ? (
+                    <div className="p-3 text-xs text-zinc-500 text-center">No models found</div>
+                  ) : (
+                    filteredModels.slice(0, 100).map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => {
+                          setChatModel(activeChatId, m.id);
+                          setModelSearchOpen(false);
+                          setModelSearchQuery('');
+                        }}
+                        className={cn(
+                          'w-full text-left px-3 py-2 text-xs hover:bg-zinc-700/50 transition-colors',
+                          m.id === (session?.modelId || selectedModelId) && 'bg-blue-600/20 text-blue-300'
+                        )}
+                      >
+                        <div className="font-medium text-zinc-200 truncate">{m.name}</div>
+                        <div className="text-zinc-500 truncate">{m.id}</div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         {!apiKey && (
           <div className="flex items-center gap-1 text-yellow-500 text-xs">
@@ -654,7 +791,7 @@ export default function ChatCanvas() {
         <div ref={messagesEndRef} />
       </div>
 
-      <ChatInput onSend={handleSend} isLoading={isLoading} />
+      <ChatInput onSend={handleSend} isLoading={isLoading} onStop={handleStop} />
     </div>
   );
 }
