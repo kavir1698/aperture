@@ -12,7 +12,10 @@ export async function POST(request: NextRequest) {
     tools,
     temperature,
     max_tokens,
+    stream: requestStream,
   } = body;
+
+  const shouldStream = requestStream !== false;
 
   if (!apiKey) {
     return new Response(JSON.stringify({ error: 'API key required' }), {
@@ -24,7 +27,7 @@ export async function POST(request: NextRequest) {
   const payload: Record<string, unknown> = {
     model,
     messages,
-    stream: true,
+    stream: shouldStream,
   };
 
   if (modalities) payload.modalities = modalities;
@@ -48,6 +51,13 @@ export async function POST(request: NextRequest) {
       const errorText = await res.text();
       return new Response(errorText, {
         status: res.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (!shouldStream) {
+      const data = await res.json();
+      return new Response(JSON.stringify(data), {
         headers: { 'Content-Type': 'application/json' },
       });
     }

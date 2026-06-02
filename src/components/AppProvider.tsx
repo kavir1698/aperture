@@ -7,6 +7,7 @@ import { useConfigStore } from '@/stores/config-store';
 export default function AppProvider({ children }: { children: React.ReactNode }) {
   const setModels = useModelStore((s) => s.setModels);
   const setLoadingModels = useModelStore((s) => s.setLoadingModels);
+  const fetchVersion = useModelStore((s) => s.fetchVersion);
   const apiKey = useConfigStore((s) => s.apiKey);
 
   useEffect(() => {
@@ -22,7 +23,7 @@ export default function AppProvider({ children }: { children: React.ReactNode })
         }
       })
       .catch(() => setLoadingModels(false));
-  }, [apiKey, setModels, setLoadingModels]);
+  }, [apiKey, fetchVersion, setModels, setLoadingModels]);
 
   return <>{children}</>;
 }

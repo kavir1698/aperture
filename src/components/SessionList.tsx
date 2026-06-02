@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { MessageSquare, Plus, Trash2, Edit2, Check, X } from 'lucide-react';
+import { MessageSquare, Plus, Trash2, Edit2, Check, X, Sparkles } from 'lucide-react';
 import { useChatStore } from '@/stores/chat-store';
 import { useModelStore } from '@/stores/model-store';
-import { formatTimestamp } from '@/lib/utils';
+import { useConfigStore } from '@/stores/config-store';
 
 export default function SessionList() {
   const {
@@ -16,11 +16,13 @@ export default function SessionList() {
     renameChat,
   } = useChatStore();
   const selectedModelId = useModelStore((s) => s.selectedModelId);
+  const models = useModelStore((s) => s.models);
+  const activeSystemPromptId = useConfigStore((s) => s.activeSystemPromptId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
 
   const handleNewChat = () => {
-    createChat(selectedModelId);
+    createChat(selectedModelId, activeSystemPromptId);
   };
 
   const startRename = (id: string, name: string) => {
@@ -33,6 +35,10 @@ export default function SessionList() {
       renameChat(id, editName.trim());
     }
     setEditingId(null);
+  };
+
+  const getModelName = (modelId: string) => {
+    return models.find((m) => m.id === modelId)?.name || modelId.split('/').pop() || modelId;
   };
 
   return (
@@ -103,8 +109,9 @@ export default function SessionList() {
                   ) : (
                     <>
                       <div className="text-sm truncate">{session.name}</div>
-                      <div className="text-xs text-zinc-500">
-                        {formatTimestamp(session.updatedAt)}
+                      <div className="flex items-center gap-1 text-xs text-zinc-500">
+                        <Sparkles size={10} className="text-blue-400" />
+                        <span className="truncate">{getModelName(session.modelId)}</span>
                       </div>
                     </>
                   )}

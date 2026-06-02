@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Send, Paperclip, Image, X, FileText, Loader2 } from 'lucide-react';
-import { fileToBase64, readTextFile } from '@/lib/utils';
+import { Send, Paperclip, Image, X, FileText, Loader2, AlertTriangle } from 'lucide-react';
+import { fileToBase64, readTextFile, isPdfFile } from '@/lib/utils';
 
 interface ChatInputProps {
   onSend: (content: string, images: string[], files: { name: string; content: string }[]) => void;
@@ -13,6 +13,8 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
   const [input, setInput] = useState('');
   const [images, setImages] = useState<{ name: string; base64: string; mimeType: string }[]>([]);
   const [files, setFiles] = useState<{ name: string; content: string }[]>([]);
+  const [parsingPdf, setParsingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -59,8 +61,32 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const content = await readTextFile(file);
-    setFiles((prev) => [...prev, { name: file.name, content }]);
+
+    if (isPdfFile(file)) {
+      setParsingPdf(true);
+      setPdfError(null);
+      try {
+        const base64Full = await fileToBase64(file);
+        const res = await fetch('/api/parse-pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ base64: base64Full.base64 }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Failed to parse PDF');
+        }
+        const data = await res.json();
+        setFiles((prev) => [...prev, { name: file.name, content: data.text }]);
+      } catch (err) {
+        setPdfError(String(err));
+        setTimeout(() => setPdfError(null), 5000);
+      }
+      setParsingPdf(false);
+    } else {
+      const content = await readTextFile(file);
+      setFiles((prev) => [...prev, { name: file.name, content }]);
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -76,6 +102,12 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
 
   return (
     <div className="border-t border-zinc-800 bg-zinc-950 p-4">
+      {pdfError && (
+        <div className="flex items-center gap-2 mb-2 px-3 py-2 bg-red-900/20 border border-red-800 rounded-lg text-xs text-red-400">
+          <AlertTriangle size={12} />
+          {pdfError}
+        </div>
+      )}
       {hasAttachments && (
         <div className="flex flex-wrap gap-2 mb-3">
           {images.map((img, idx) => (
@@ -108,6 +140,12 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
               </button>
             </div>
           ))}
+          {parsingPdf && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-zinc-800 rounded-lg border border-zinc-700 text-xs text-zinc-400">
+              <Loader2 size={12} className="animate-spin" />
+              Parsing PDF...
+            </div>
+          )}
         </div>
       )}
 
@@ -139,7 +177,7 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".txt,.md,.js,.ts,.tsx,.jsx,.py,.json,.csv,.html,.css,.yaml,.yml,.xml,.pdf"
+          accept="*/*"
           onChange={handleFileUpload}
           className="hidden"
         />

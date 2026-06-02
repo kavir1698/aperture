@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Sparkles,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import { useModelStore } from '@/stores/model-store';
 import { cn } from '@/lib/utils';
@@ -14,7 +15,7 @@ export default function ModelSelector() {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
-  const { models, selectedModelId, setSelectedModelId, isLoadingModels } = useModelStore();
+  const { models, selectedModelId, setSelectedModelId, isLoadingModels, bumpFetchVersion } = useModelStore();
 
   const filtered = models.filter(
     (m) =>
@@ -46,7 +47,19 @@ export default function ModelSelector() {
         {isLoadingModels ? (
           <Loader2 size={14} className="animate-spin text-zinc-500" />
         ) : (
-          <ChevronDown size={14} className="text-zinc-500 shrink-0" />
+          <>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                bumpFetchVersion();
+              }}
+              className="p-0.5 hover:bg-zinc-600 rounded text-zinc-500 hover:text-zinc-200 transition-colors"
+              title="Refresh models"
+            >
+              <RefreshCw size={14} />
+            </button>
+            <ChevronDown size={14} className="text-zinc-500 shrink-0" />
+          </>
         )}
       </button>
 

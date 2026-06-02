@@ -11,12 +11,16 @@ interface ChatState {
   setLoading: (loading: boolean) => void;
   setStreamingContent: (content: string) => void;
   appendStreamingContent: (chunk: string) => void;
-  createChat: (modelId: string) => string;
+  createChat: (modelId: string, systemPromptId?: string | null) => string;
   deleteChat: (id: string) => void;
   renameChat: (id: string, name: string) => void;
+  setChatModel: (chatId: string, modelId: string) => void;
+  setChatSystemPrompt: (chatId: string, systemPromptId: string | null) => void;
   setActiveChat: (id: string | null) => void;
   addMessage: (chatId: string, message: ChatMessage) => void;
   updateMessage: (chatId: string, messageId: string, content: string) => void;
+  updateMessageImages: (chatId: string, messageId: string, images: string[]) => void;
+  deleteMessage: (chatId: string, messageId: string) => void;
   truncateAfter: (chatId: string, messageId: string) => void;
   getActiveSession: () => ChatSession | undefined;
   getActiveMessages: () => ChatMessage[];
@@ -33,13 +37,14 @@ export const useChatStore = create<ChatState>()(
       setStreamingContent: (streamingContent) => set({ streamingContent }),
       appendStreamingContent: (chunk) =>
         set((state) => ({ streamingContent: state.streamingContent + chunk })),
-      createChat: (modelId) => {
+      createChat: (modelId, systemPromptId) => {
         const id = uuidv4();
         const session: ChatSession = {
           id,
           name: 'New Chat',
           messages: [],
           modelId,
+          systemPromptId: systemPromptId ?? undefined,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -58,6 +63,18 @@ export const useChatStore = create<ChatState>()(
         set((state) => ({
           sessions: state.sessions.map((s) =>
             s.id === id ? { ...s, name, updatedAt: Date.now() } : s
+          ),
+        })),
+      setChatModel: (chatId, modelId) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === chatId ? { ...s, modelId, updatedAt: Date.now() } : s
+          ),
+        })),
+      setChatSystemPrompt: (chatId, systemPromptId) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === chatId ? { ...s, systemPromptId: systemPromptId ?? undefined, updatedAt: Date.now() } : s
           ),
         })),
       setActiveChat: (id) => set({ activeChatId: id, streamingContent: '' }),
@@ -80,6 +97,28 @@ export const useChatStore = create<ChatState>()(
                   ),
                   updatedAt: Date.now(),
                 }
+              : s
+          ),
+        })),
+      updateMessageImages: (chatId, messageId, images) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === chatId
+              ? {
+                  ...s,
+                  messages: s.messages.map((m) =>
+                    m.id === messageId ? { ...m, images, edited: true } : m
+                  ),
+                  updatedAt: Date.now(),
+                }
+              : s
+          ),
+        })),
+      deleteMessage: (chatId, messageId) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === chatId
+              ? { ...s, messages: s.messages.filter((m) => m.id !== messageId), updatedAt: Date.now() }
               : s
           ),
         })),

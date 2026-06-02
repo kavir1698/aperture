@@ -6,11 +6,14 @@ import { useConfigStore } from '@/stores/config-store';
 import { useModelStore } from '@/stores/model-store';
 import { v4 as uuidv4 } from 'uuid';
 import type { ChatMessage, ToolCall } from '@/lib/types';
-import { isImageGenerationModel as isImageModel } from '@/lib/utils';
+import {
+  isImageGenerationModel as isImageModel,
+  extractBase64ImagesFromContent,
+} from '@/lib/utils';
 import MessageCard from './MessageCard';
 import ChatInput from './ChatInput';
 import MarkdownRenderer from './MarkdownRenderer';
-import { Bot, AlertCircle } from 'lucide-react';
+import { Bot, AlertCircle, Sparkles } from 'lucide-react';
 
 export default function ChatCanvas() {
   const {
@@ -20,17 +23,33 @@ export default function ChatCanvas() {
     streamingContent,
     addMessage,
     updateMessage,
+    updateMessageImages,
+    deleteMessage,
     truncateAfter,
     setLoading,
     setStreamingContent,
     appendStreamingContent,
+    setChatModel,
+    setChatSystemPrompt,
   } = useChatStore();
-  const { apiKey, systemPrompts, activeSystemPromptId, mcpServers } = useConfigStore();
+  const { apiKey, systemPrompts, mcpServers } = useConfigStore();
+  const models = useModelStore((s) => s.models);
   const selectedModelId = useModelStore((s) => s.selectedModelId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const session = sessions.find((s) => s.id === activeChatId);
   const messages = useMemo(() => session?.messages ?? [], [session?.messages]);
+  const chatSystemPromptId = session?.systemPromptId;
+
+  const modelIdForChat = session?.modelId || selectedModelId;
+  const modelName = useMemo(() => {
+    return models.find((m) => m.id === modelIdForChat)?.name || modelIdForChat.split('/').pop() || modelIdForChat;
+  }, [models, modelIdForChat]);
+
+  const chatSystemPrompt = useMemo(() => {
+    if (!chatSystemPromptId) return null;
+    return systemPrompts.find((p) => p.id === chatSystemPromptId) || null;
+  }, [chatSystemPromptId, systemPrompts]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -52,6 +71,35 @@ export default function ChatCanvas() {
     },
     []
   );
+
+  const fetchMcpTools = useCallback(async () => {
+    const enabledServers = mcpServers.filter((s) => s.enabled);
+    if (enabledServers.length === 0) return [];
+
+    const allTools: Record<string, unknown>[] = [];
+    for (const server of enabledServers) {
+      try {
+        const res = await fetch('/api/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'listTools', serverId: server.id }),
+        });
+        const data = await res.json();
+        const tools = data?.result?.tools || data?.tools || [];
+        for (const tool of tools) {
+          allTools.push({
+            type: 'function',
+            function: {
+              name: tool.name,
+              description: tool.description || '',
+              parameters: tool.inputSchema || { type: 'object', properties: {} },
+            },
+          });
+        }
+      } catch {}
+    }
+    return allTools;
+  }, [mcpServers]);
 
   const executeMcpTools = useCallback(
     async (toolCalls: ToolCall[]) => {
@@ -114,6 +162,69 @@ export default function ChatCanvas() {
     [mcpServers]
   );
 
+  const streamResponse = useCallback(
+    async (
+      reader: ReadableStreamDefaultReader<Uint8Array>,
+      assistantId: string,
+      decoder: TextDecoder
+    ): Promise<{ fullContent: string; toolCalls: ToolCall[] | undefined }> => {
+      let fullContent = '';
+      let toolCalls: ToolCall[] | undefined;
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') continue;
+
+          try {
+            const parsed = JSON.parse(data);
+
+            if (parsed.type === 'tool_calls') {
+              toolCalls = parsed.tool_calls as ToolCall[];
+              continue;
+            }
+
+            const delta = parsed.choices?.[0]?.delta;
+            if (delta?.content) {
+              fullContent += delta.content;
+              appendStreamingContent(delta.content);
+            }
+          } catch {}
+        }
+      }
+
+      // Also check final message for content (image models may put images here)
+      if (!fullContent) {
+        try {
+          if (buffer.trim().startsWith('data: ')) {
+            const finalData = buffer.trim().slice(6);
+            if (finalData !== '[DONE]') {
+              const parsed = JSON.parse(finalData);
+              const messageContent = parsed.choices?.[0]?.message?.content;
+              if (messageContent) {
+                fullContent = messageContent;
+                appendStreamingContent(messageContent);
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return { fullContent, toolCalls };
+    },
+    [appendStreamingContent]
+  );
+
   const handleSend = useCallback(
     async (
       content: string,
@@ -144,17 +255,13 @@ export default function ChatCanvas() {
       setLoading(true);
       setStreamingContent('');
 
-      const isImageModelSelected = isImageModel(
-        session?.modelId || selectedModelId
-      );
+      const isImageModelSelected = isImageModel(modelIdForChat);
 
       const payloadMessages: Record<string, unknown>[] = [];
-      const activePrompt = systemPrompts.find((p) => p.id === activeSystemPromptId);
-      if (activePrompt?.content) {
-        payloadMessages.push({ role: 'system', content: activePrompt.content });
+      if (chatSystemPrompt?.content) {
+        payloadMessages.push({ role: 'system', content: chatSystemPrompt.content });
       }
 
-      // Build user message with multimodal content
       if (images.length > 0) {
         const multimodalContent = buildMultimodalContent(content, images);
         payloadMessages.push({ role: 'user', content: multimodalContent });
@@ -169,7 +276,7 @@ export default function ChatCanvas() {
       }
 
       const payload: Record<string, unknown> = {
-        model: session?.modelId || selectedModelId,
+        model: modelIdForChat,
         messages: payloadMessages,
         stream: true,
       };
@@ -178,10 +285,12 @@ export default function ChatCanvas() {
         payload.modalities = ['image', 'text'];
       }
 
-      try {
-        let fullContent = '';
-        let toolCalls: ToolCall[] | undefined;
+      const mcpTools = await fetchMcpTools();
+      if (mcpTools.length > 0) {
+        payload.tools = mcpTools;
+      }
 
+      try {
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: {
@@ -206,40 +315,44 @@ export default function ChatCanvas() {
         }
 
         const decoder = new TextDecoder();
-        let buffer = '';
+        const streamResult = await streamResponse(reader, assistantId, decoder);
+        let fullContent = streamResult.fullContent;
+        const { toolCalls } = streamResult;
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+        // Non-streaming fallback for image models when content is empty
+        if (!fullContent && isImageModelSelected) {
+          setStreamingContent('Generating image...');
+          const fallbackPayload: Record<string, unknown> = {
+            model: modelIdForChat,
+            messages: payloadMessages,
+            stream: false,
+            modalities: ['image', 'text'],
+          };
+          if (mcpTools.length > 0) fallbackPayload.tools = mcpTools;
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
+          const fallbackRes = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-openrouter-key': apiKey,
+            },
+            body: JSON.stringify(fallbackPayload),
+          });
 
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || !trimmed.startsWith('data: ')) continue;
-            const data = trimmed.slice(6);
-            if (data === '[DONE]') continue;
-
-            try {
-              const parsed = JSON.parse(data);
-
-              if (parsed.type === 'tool_calls') {
-                toolCalls = parsed.tool_calls as ToolCall[];
-                continue;
-              }
-
-              const delta = parsed.choices?.[0]?.delta;
-              if (delta?.content) {
-                fullContent += delta.content;
-                appendStreamingContent(delta.content);
-              }
-            } catch {}
+          if (fallbackRes.ok) {
+            const fallbackData = await fallbackRes.json();
+            fullContent = fallbackData.choices?.[0]?.message?.content || '';
+            appendStreamingContent(fullContent);
           }
         }
 
-        // Handle tool calls if any
+        // Extract images from content
+        const contentImages = extractBase64ImagesFromContent(fullContent);
+        if (contentImages.length > 0) {
+          updateMessageImages(activeChatId, assistantId, contentImages);
+        }
+
+        // Handle tool calls
         if (toolCalls && toolCalls.length > 0) {
           updateMessage(activeChatId, assistantId, fullContent || 'Running tools...');
           const toolResults = await executeMcpTools(toolCalls);
@@ -256,7 +369,6 @@ export default function ChatCanvas() {
               addMessage(activeChatId, toolMsg);
             }
 
-            // Continue conversation with tool results
             const followUpAssistantId = uuidv4();
             const followUpMsg: ChatMessage = {
               id: followUpAssistantId,
@@ -266,12 +378,15 @@ export default function ChatCanvas() {
             };
             addMessage(activeChatId, followUpMsg);
 
-            // Build continuation payload
             const convoMessages: Record<string, unknown>[] = [];
-            if (activePrompt?.content) {
-              convoMessages.push({ role: 'system', content: activePrompt.content });
+            if (chatSystemPrompt?.content) {
+              convoMessages.push({ role: 'system', content: chatSystemPrompt.content });
             }
-            convoMessages.push({ role: 'user', content });
+            if (images.length > 0) {
+              convoMessages.push({ role: 'user', content: buildMultimodalContent(content, images) });
+            } else {
+              convoMessages.push({ role: 'user', content });
+            }
             convoMessages.push({
               role: 'assistant',
               content: fullContent || '',
@@ -288,45 +403,30 @@ export default function ChatCanvas() {
               convoMessages.push(tr);
             }
 
+            const followPayload: Record<string, unknown> = {
+              model: modelIdForChat,
+              messages: convoMessages,
+              stream: true,
+            };
+            if (mcpTools.length > 0) followPayload.tools = mcpTools;
+
             const followRes = await fetch('/api/chat', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-openrouter-key': apiKey,
               },
-              body: JSON.stringify({
-                model: session?.modelId || selectedModelId,
-                messages: convoMessages,
-                stream: true,
-              }),
+              body: JSON.stringify(followPayload),
             });
 
             if (followRes.ok) {
               const followReader = followRes.body?.getReader();
               if (followReader) {
-                let followContent = '';
-                let followBuffer = '';
-                while (true) {
-                  const { done, value } = await followReader.read();
-                  if (done) break;
-                  followBuffer += decoder.decode(value, { stream: true });
-                  const fls = followBuffer.split('\n');
-                  followBuffer = fls.pop() || '';
-                  for (const fl of fls) {
-                    const t = fl.trim();
-                    if (!t || !t.startsWith('data: ')) continue;
-                    const d = t.slice(6);
-                    if (d === '[DONE]') continue;
-                    try {
-                      const p = JSON.parse(d);
-                      const delta = p.choices?.[0]?.delta;
-                      if (delta?.content) {
-                        followContent += delta.content;
-                        appendStreamingContent(delta.content);
-                      }
-                    } catch {}
-                  }
-                }
+                const { fullContent: followContent } = await streamResponse(
+                  followReader,
+                  followUpAssistantId,
+                  decoder
+                );
                 updateMessage(activeChatId, followUpAssistantId, followContent);
               }
             }
@@ -356,15 +456,16 @@ export default function ChatCanvas() {
       apiKey,
       addMessage,
       updateMessage,
+      updateMessageImages,
       setLoading,
       setStreamingContent,
       appendStreamingContent,
-      session,
-      selectedModelId,
-      systemPrompts,
-      activeSystemPromptId,
+      modelIdForChat,
+      chatSystemPrompt,
       buildMultimodalContent,
+      fetchMcpTools,
       executeMcpTools,
+      streamResponse,
     ]
   );
 
@@ -396,6 +497,37 @@ export default function ChatCanvas() {
     [activeChatId, truncateAfter, messages, handleSend]
   );
 
+  const handleDelete = useCallback(
+    (messageId: string) => {
+      if (!activeChatId) return;
+      deleteMessage(activeChatId, messageId);
+    },
+    [activeChatId, deleteMessage]
+  );
+
+  const handleRegenerate = useCallback(
+    (messageId: string) => {
+      if (!activeChatId) return;
+      const msg = messages.find((m) => m.id === messageId);
+      if (!msg) return;
+
+      if (msg.role === 'assistant') {
+        deleteMessage(activeChatId, messageId);
+        const prevUserMsg = [...messages]
+          .reverse()
+          .find((m) => m.role === 'user' && m.timestamp < msg.timestamp);
+        if (prevUserMsg) {
+          truncateAfter(activeChatId, prevUserMsg.id);
+          handleSend(prevUserMsg.content, prevUserMsg.images || [], prevUserMsg.files || []);
+        }
+      } else if (msg.role === 'user') {
+        truncateAfter(activeChatId, messageId);
+        handleSend(msg.content, msg.images || [], msg.files || []);
+      }
+    },
+    [activeChatId, messages, truncateAfter, deleteMessage, handleSend]
+  );
+
   if (!activeChatId) {
     return (
       <div className="flex-1 flex items-center justify-center bg-zinc-950">
@@ -410,14 +542,48 @@ export default function ChatCanvas() {
 
   return (
     <div className="flex-1 flex flex-col bg-zinc-950">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950">
-        <h1 className="text-sm font-medium text-zinc-300 truncate">
-          {session?.name || 'Chat'}
-        </h1>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950 gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <h1 className="text-sm font-medium text-zinc-300 truncate">
+            {session?.name || 'Chat'}
+          </h1>
+          <span className="text-xs text-zinc-600 flex items-center gap-1 truncate">
+            <Sparkles size={10} className="text-blue-400 shrink-0" />
+            {modelName}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <select
+            value={chatSystemPromptId || ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              setChatSystemPrompt(activeChatId, val || null);
+            }}
+            className="bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-300 outline-none focus:border-blue-500 max-w-[140px] truncate"
+          >
+            <option value="">No system prompt</option>
+            {systemPrompts.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={session?.modelId || selectedModelId}
+            onChange={(e) => setChatModel(activeChatId, e.target.value)}
+            className="bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-300 outline-none focus:border-blue-500 max-w-[160px] truncate"
+          >
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
         {!apiKey && (
           <div className="flex items-center gap-1 text-yellow-500 text-xs">
             <AlertCircle size={12} />
-            API key not configured
+            No API key
           </div>
         )}
       </div>
@@ -443,6 +609,8 @@ export default function ChatCanvas() {
                   onEdit={handleEdit}
                   onFork={handleFork}
                   onResend={handleResend}
+                  onDelete={handleDelete}
+                  onRegenerate={handleRegenerate}
                 />
               ))}
           </div>

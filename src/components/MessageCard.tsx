@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw } from 'lucide-react';
+import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw, Trash2, RefreshCw } from 'lucide-react';
 import type { ChatMessage } from '@/lib/types';
 import { formatTimestamp } from '@/lib/utils';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -11,12 +11,20 @@ interface MessageCardProps {
   onEdit: (messageId: string, newContent: string) => void;
   onFork: (messageId: string) => void;
   onResend: (messageId: string) => void;
+  onDelete: (messageId: string) => void;
+  onRegenerate: (messageId: string) => void;
 }
 
-export default function MessageCard({ message, onEdit, onFork, onResend }: MessageCardProps) {
+export default function MessageCard({
+  message,
+  onEdit,
+  onFork,
+  onResend,
+  onDelete,
+  onRegenerate,
+}: MessageCardProps) {
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
-  const [showActions, setShowActions] = useState(false);
 
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
@@ -42,8 +50,6 @@ export default function MessageCard({ message, onEdit, onFork, onResend }: Messa
       className={`group flex gap-4 px-4 py-5 ${
         isTool ? 'bg-yellow-900/10 border-l-2 border-yellow-600' : ''
       }`}
-      onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
     >
       <div className="shrink-0 mt-1">
         {isUser ? (
@@ -70,27 +76,48 @@ export default function MessageCard({ message, onEdit, onFork, onResend }: Messa
           {message.edited && (
             <span className="text-xs text-yellow-500">(edited)</span>
           )}
-          {showActions && isUser && !editing && (
-            <div className="flex items-center gap-1">
+
+          <div className="flex items-center gap-0.5 ml-auto">
+            {!editing && isUser && (
               <button
                 onClick={() => {
                   setEditContent(message.content);
                   setEditing(true);
                 }}
-                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-500 hover:text-zinc-200"
-                title="Edit message"
+                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-600 hover:text-zinc-300 transition-colors"
+                title="Edit"
               >
-                <Edit2 size={12} />
+                <Edit2 size={11} />
               </button>
+            )}
+            {!editing && isUser && (
               <button
                 onClick={() => onResend(message.id)}
-                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-500 hover:text-zinc-200"
+                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-600 hover:text-zinc-300 transition-colors"
                 title="Resend from here"
               >
-                <RotateCcw size={12} />
+                <RotateCcw size={11} />
               </button>
-            </div>
-          )}
+            )}
+            {!editing && (
+              <button
+                onClick={() => onRegenerate(message.id)}
+                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-600 hover:text-zinc-300 transition-colors"
+                title="Regenerate"
+              >
+                <RefreshCw size={11} />
+              </button>
+            )}
+            {!editing && (
+              <button
+                onClick={() => onDelete(message.id)}
+                className="p-0.5 hover:bg-zinc-700 rounded text-zinc-600 hover:text-red-400 transition-colors"
+                title="Delete"
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
+          </div>
         </div>
 
         {editing ? (
@@ -132,8 +159,14 @@ export default function MessageCard({ message, onEdit, onFork, onResend }: Messa
                   <img
                     key={idx}
                     src={`data:image/png;base64,${img}`}
-                    alt={`Uploaded ${idx + 1}`}
-                    className="max-h-48 rounded-lg border border-zinc-700"
+                    alt={`Generated ${idx + 1}`}
+                    className="max-h-64 rounded-lg border border-zinc-700 cursor-pointer hover:border-zinc-500 transition-colors"
+                    onClick={() => {
+                      const w = window.open('', '_blank');
+                      if (w) {
+                        w.document.write(`<img src="data:image/png;base64,${img}" style="max-width:100%;height:auto"/>`);
+                      }
+                    }}
                   />
                 ))}
               </div>
