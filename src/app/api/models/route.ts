@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/models', {
+    const res = await fetch('https://openrouter.ai/api/v1/models?output_modalities=all', {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'HTTP-Referer': request.headers.get('referer') || 'http://localhost:3000',
