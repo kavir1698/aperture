@@ -7,8 +7,8 @@ import { useModelStore } from '@/stores/model-store';
 import { v4 as uuidv4 } from 'uuid';
 import type { ChatMessage, ToolCall } from '@/lib/types';
 import {
-  isImageGenerationModel as isImageModel,
   extractImagesFromContent,
+  getImageModelModalities,
 } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import MessageCard from './MessageCard';
@@ -363,7 +363,8 @@ export default function ChatCanvas() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      const isImageModelSelected = isImageModel(modelIdForChat);
+      const modelForChat = models.find((m) => m.id === modelIdForChat);
+      const imageModalities = getImageModelModalities(modelForChat?.architecture);
 
       const payloadMessages: Record<string, unknown>[] = [];
       if (chatSystemPrompt?.content) {
@@ -389,12 +390,12 @@ export default function ChatCanvas() {
         stream: true,
       };
 
-      if (isImageModelSelected) {
-        payload.modalities = ['image', 'text'];
+      if (imageModalities) {
+        payload.modalities = imageModalities;
       }
 
       const mcpTools = await fetchMcpTools();
-      if (mcpTools.length > 0) {
+      if (mcpTools.length > 0 && !imageModalities) {
         payload.tools = mcpTools;
       }
 
@@ -436,19 +437,19 @@ export default function ChatCanvas() {
         // Non-streaming fallback when streaming returned no content, or when
         // an image model streamed text but no image data was included.
         const hasImageData = extractImagesFromContent(fullContent).length > 0;
-        const needsFallback = !fullContent || (isImageModelSelected && fullContent && !hasImageData);
+        const needsFallback = !fullContent || (!!imageModalities && fullContent && !hasImageData);
 
         if (needsFallback) {
-          setStreamingContent(isImageModelSelected ? 'Generating image...' : 'Waiting for response...');
+          setStreamingContent(imageModalities ? 'Generating image...' : 'Waiting for response...');
           const fallbackPayload: Record<string, unknown> = {
             model: modelIdForChat,
             messages: payloadMessages,
             stream: false,
           };
-          if (isImageModelSelected) {
-            fallbackPayload.modalities = ['image', 'text'];
+          if (imageModalities) {
+            fallbackPayload.modalities = imageModalities;
           }
-          if (mcpTools.length > 0) fallbackPayload.tools = mcpTools;
+          if (mcpTools.length > 0 && !imageModalities) fallbackPayload.tools = mcpTools;
 
           const fallbackRes = await fetch('/api/chat', {
             method: 'POST',
@@ -548,7 +549,7 @@ export default function ChatCanvas() {
               messages: convMessages,
               stream: true,
             };
-            if (mcpTools.length > 0) followPayload.tools = mcpTools;
+            if (mcpTools.length > 0 && !imageModalities) followPayload.tools = mcpTools;
 
             const followRes = await fetch('/api/chat', {
               method: 'POST',

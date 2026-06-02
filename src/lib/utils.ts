@@ -62,6 +62,14 @@ export function isImageGenerationModel(modelId: string): boolean {
   return imageModels.some((m) => lower.includes(m));
 }
 
+export function getImageModelModalities(architecture?: { output_modalities?: string[] }): string[] | null {
+  if (!architecture?.output_modalities?.length) return null;
+  const hasImage = architecture.output_modalities.includes("image");
+  if (!hasImage) return null;
+  const hasText = architecture.output_modalities.includes("text");
+  return hasText ? ["image", "text"] : ["image"];
+}
+
 export function extractBase64ImagesFromContent(content: string): string[] {
   return extractImagesFromContent(content);
 }

@@ -4,7 +4,7 @@ export interface OpenRouterModel {
   description?: string;
   context_length?: number;
   pricing?: { prompt: string; completion: string; image: string };
-  architecture?: { modality: string; tokenizer: string };
+  architecture?: { modality: string; tokenizer: string; input_modalities?: string[]; output_modalities?: string[] };
 }
 
 export interface SystemPrompt {
