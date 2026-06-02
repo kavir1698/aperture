@@ -489,45 +489,39 @@ export default function ChatCanvas() {
           updateMessageImages(activeChatId, assistantId, contentImages);
         }
 
-        // Handle tool calls
+        // Handle tool calls — loop until no more tool calls or max iterations
         if (toolCalls && toolCalls.length > 0) {
           updateMessage(activeChatId, assistantId, fullContent || 'Running tools...');
-          const toolResults = await executeMcpTools(toolCalls);
 
-          if (toolResults.length > 0) {
-            for (const tr of toolResults) {
-              const toolMsg: ChatMessage = {
-                id: uuidv4(),
-                role: 'tool',
-                content: tr.content,
-                toolCallId: tr.tool_call_id,
-                timestamp: Date.now(),
-              };
-              addMessage(activeChatId, toolMsg);
-            }
+          let currentToolCalls = toolCalls;
+          let currentContent = fullContent || '';
+          const followUpAssistantId = uuidv4();
+          const followUpMsg: ChatMessage = {
+            id: followUpAssistantId,
+            role: 'assistant',
+            content: '',
+            timestamp: Date.now(),
+          };
+          addMessage(activeChatId, followUpMsg);
 
-            const followUpAssistantId = uuidv4();
-            const followUpMsg: ChatMessage = {
-              id: followUpAssistantId,
+          const convMessages: Record<string, unknown>[] = [];
+          if (chatSystemPrompt?.content) {
+            convMessages.push({ role: 'system', content: chatSystemPrompt.content });
+          }
+          if (images.length > 0) {
+            convMessages.push({ role: 'user', content: buildMultimodalContent(content, images) });
+          } else {
+            convMessages.push({ role: 'user', content });
+          }
+
+          const MAX_TOOL_ROUNDS = 10;
+          for (let round = 0; round < MAX_TOOL_ROUNDS && currentToolCalls.length > 0; round++) {
+            const roundResults = await executeMcpTools(currentToolCalls);
+
+            convMessages.push({
               role: 'assistant',
-              content: '',
-              timestamp: Date.now(),
-            };
-            addMessage(activeChatId, followUpMsg);
-
-            const convoMessages: Record<string, unknown>[] = [];
-            if (chatSystemPrompt?.content) {
-              convoMessages.push({ role: 'system', content: chatSystemPrompt.content });
-            }
-            if (images.length > 0) {
-              convoMessages.push({ role: 'user', content: buildMultimodalContent(content, images) });
-            } else {
-              convoMessages.push({ role: 'user', content });
-            }
-            convoMessages.push({
-              role: 'assistant',
-              content: fullContent || '',
-              tool_calls: toolCalls.map((tc) => ({
+              content: currentContent || null,
+              tool_calls: currentToolCalls.map((tc) => ({
                 id: tc.id,
                 type: 'function',
                 function: {
@@ -536,13 +530,22 @@ export default function ChatCanvas() {
                 },
               })),
             });
-            for (const tr of toolResults) {
-              convoMessages.push(tr);
+
+            for (const tr of roundResults) {
+              const toolMsg: ChatMessage = {
+                id: uuidv4(),
+                role: 'tool',
+                content: tr.content,
+                toolCallId: tr.tool_call_id,
+                timestamp: Date.now(),
+              };
+              addMessage(activeChatId, toolMsg);
+              convMessages.push({ role: 'tool', tool_call_id: tr.tool_call_id, content: tr.content });
             }
 
             const followPayload: Record<string, unknown> = {
               model: modelIdForChat,
-              messages: convoMessages,
+              messages: convMessages,
               stream: true,
             };
             if (mcpTools.length > 0) followPayload.tools = mcpTools;
@@ -557,24 +560,18 @@ export default function ChatCanvas() {
               signal: controller.signal,
             });
 
-            if (followRes.ok) {
-              const followReader = followRes.body?.getReader();
-              if (followReader) {
-                const { fullContent: followContent } = await streamResponse(
-                  followReader,
-                  followUpAssistantId,
-                  decoder
-                );
-                updateMessage(activeChatId, followUpAssistantId, followContent);
-              }
-            }
+            if (!followRes.ok) break;
+
+            const followReader = followRes.body?.getReader();
+            if (!followReader) break;
+
+            const followResult = await streamResponse(followReader, followUpAssistantId, decoder);
+            currentContent = followResult.fullContent;
+            currentToolCalls = followResult.toolCalls || [];
           }
 
-          updateMessage(
-            activeChatId,
-            assistantId,
-            fullContent || JSON.stringify(toolCalls)
-          );
+          updateMessage(activeChatId, followUpAssistantId, currentContent);
+          updateMessage(activeChatId, assistantId, fullContent || JSON.stringify(toolCalls));
         } else {
           updateMessage(activeChatId, assistantId, fullContent);
         }
