@@ -1,0 +1,62 @@
+export interface OpenRouterModel {
+  id: string;
+  name: string;
+  description?: string;
+  context_length?: number;
+  pricing?: { prompt: string; completion: string; image: string };
+  architecture?: { modality: string; tokenizer: string };
+}
+
+export interface SystemPrompt {
+  id: string;
+  name: string;
+  content: string;
+}
+
+export interface MCPServerConfig {
+  id: string;
+  name: string;
+  type: 'local' | 'remote';
+  command?: string;
+  url?: string;
+  enabled: boolean;
+}
+
+export interface MCPTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  images?: string[];
+  files?: { name: string; content: string }[];
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  timestamp: number;
+  edited?: boolean;
+}
+
+export interface ToolCall {
+  id: string;
+  function: { name: string; arguments: string };
+}
+
+export interface ToolResult {
+  toolCallId: string;
+  role: 'tool';
+  content: string;
+}
+
+export interface ChatSession {
+  id: string;
+  name: string;
+  messages: ChatMessage[];
+  modelId: string;
+  systemPromptId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
