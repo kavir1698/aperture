@@ -369,19 +369,23 @@ export default function ChatCanvas() {
     async (
       content: string,
       images: string[],
-      files: { name: string; content: string }[]
+      files: { name: string; content: string }[],
+      skipUserMessage = false,
     ) => {
       if (!activeChatId || !apiKey) return;
 
-      const userMsg: ChatMessage = {
-        id: uuidv4(),
-        role: 'user',
-        content,
-        images,
-        files: files.length > 0 ? files : undefined,
-        timestamp: Date.now(),
-      };
-      addMessage(activeChatId, userMsg);
+      if (!skipUserMessage) {
+        const userMsg: ChatMessage = {
+          id: uuidv4(),
+          role: 'user',
+          content,
+          images,
+          files: files.length > 0 ? files : undefined,
+          timestamp: Date.now(),
+        };
+        addMessage(activeChatId, userMsg);
+      }
+      
 
       const assistantId = uuidv4();
       const assistantMsg: ChatMessage = {
@@ -391,6 +395,7 @@ export default function ChatCanvas() {
         timestamp: Date.now(),
       };
       addMessage(activeChatId, assistantMsg);
+      
 
       setLoading(true);
       setStreamingContent('');
@@ -643,8 +648,9 @@ export default function ChatCanvas() {
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
-          // User stopped generation — keep whatever content was streamed so far
-          updateMessage(activeChatId, assistantId, 'Generation stopped.');
+          // User stopped generation — preserve whatever content was streamed so far
+          const partial = useChatStore.getState().streamingContent;
+          updateMessage(activeChatId, assistantId, partial || 'Generation stopped.');
         } else {
           updateMessage(
             activeChatId,
@@ -772,7 +778,10 @@ export default function ChatCanvas() {
   const handleResend = useCallback(
     (messageId: string) => {
       if (!activeChatId) return;
-      const msg = messages.find((m) => m.id === messageId);
+      const msg = useChatStore
+        .getState()
+        .sessions.find((s) => s.id === activeChatId)
+        ?.messages.find((m) => m.id === messageId);
       if (!msg || msg.role !== 'user') return;
       // Keep conversation up to but NOT including this message,
       // then resend its content as a new message
@@ -780,7 +789,7 @@ export default function ChatCanvas() {
       deleteMessage(activeChatId, messageId);
       handleSend(msg.content, msg.images || [], msg.files || []);
     },
-    [activeChatId, truncateAfter, deleteMessage, messages, handleSend]
+    [activeChatId, truncateAfter, deleteMessage, handleSend]
   );
 
   const handleDelete = useCallback(
@@ -794,17 +803,28 @@ export default function ChatCanvas() {
   const handleRegenerate = useCallback(
     (messageId: string) => {
       if (!activeChatId) return;
-      const msg = messages.find((m) => m.id === messageId);
+      // Guard against stale-closure double-invocation: check zustand state
+      // (which updates synchronously) rather than React's `messages` (which
+      // is stale within the useCallback closure until the next render).
+      const msg = useChatStore
+        .getState()
+        .sessions.find((s) => s.id === activeChatId)
+        ?.messages.find((m) => m.id === messageId);
       if (!msg) return;
 
       if (msg.role === 'assistant') {
         deleteMessage(activeChatId, messageId);
+        // Search stale React `messages` (still includes the deleted bot
+        // msg) so we can find the preceding user message.
         const prevUserMsg = [...messages]
           .reverse()
           .find((m) => m.role === 'user' && m.timestamp < msg.timestamp);
         if (prevUserMsg) {
+          // Truncate to keep history up to (and including) the preceding
+          // user message.  Do NOT delete the user message — handleSend
+          // with skipUserMessage=true will create only a new assistant.
           truncateAfter(activeChatId, prevUserMsg.id);
-          handleSend(prevUserMsg.content, prevUserMsg.images || [], prevUserMsg.files || []);
+          handleSend(prevUserMsg.content, prevUserMsg.images || [], prevUserMsg.files || [], true);
         }
       } else if (msg.role === 'user') {
         truncateAfter(activeChatId, messageId);

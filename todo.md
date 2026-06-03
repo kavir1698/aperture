@@ -1,1 +1,0 @@
-- [ ] when we have "regenerate", it should only regenerate from there. right now, it copies the message again and then regenerate it, which means we have the same message twice in the conversation. this problem is only when i regenerate a user message. when I regeneerate abot message, it works fine.
