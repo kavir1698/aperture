@@ -21,6 +21,7 @@ export default function SessionList() {
   const activeSystemPromptId = useConfigStore((s) => s.activeSystemPromptId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleNewChat = () => {
     createChat(selectedModelId, activeSystemPromptId);
@@ -57,9 +58,19 @@ export default function SessionList() {
       <ChatSearch />
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {sessions.length === 0 ? (
-          <p className="text-xs text-zinc-600 text-center py-8">
-            No chats yet. Click + to start.
-          </p>
+          <div className="text-center py-8 px-4 space-y-2">
+            <MessageSquare size={24} className="text-zinc-700 mx-auto" />
+            <p className="text-xs text-zinc-500">
+              No chats yet
+            </p>
+            <button
+              onClick={handleNewChat}
+              className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 rounded-lg text-xs transition-colors"
+            >
+              <Plus size={12} />
+              Create your first chat
+            </button>
+          </div>
         ) : (
           sessions
             .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -118,25 +129,42 @@ export default function SessionList() {
                     </>
                   )}
                 </div>
-                <div className="hidden group-hover:flex items-center gap-1">
+                <div className="hidden group-hover:flex items-center gap-0.5">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       startRename(session.id, session.name);
                     }}
-                    className="p-1 hover:bg-zinc-600 rounded text-zinc-500 hover:text-zinc-300"
+                    className="p-1 hover:bg-zinc-600 rounded text-zinc-500 hover:text-zinc-300 transition-colors"
+                    aria-label="Rename chat"
                   >
-                    <Edit2 size={10} />
+                    <Edit2 size={11} />
                   </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteChat(session.id);
-                    }}
-                    className="p-1 hover:bg-zinc-600 rounded text-zinc-500 hover:text-red-400"
-                  >
-                    <Trash2 size={10} />
-                  </button>
+                  {confirmDeleteId === session.id ? (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteChat(session.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="p-1 bg-red-600/20 hover:bg-red-600/40 rounded text-red-400 transition-colors"
+                      aria-label="Confirm delete"
+                    >
+                      <Check size={11} />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(session.id);
+                      }}
+                      onBlur={() => setTimeout(() => setConfirmDeleteId(null), 200)}
+                      className="p-1 hover:bg-zinc-600 rounded text-zinc-500 hover:text-red-400 transition-colors"
+                      aria-label="Delete chat"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))

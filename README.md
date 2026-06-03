@@ -241,7 +241,3 @@ Add a remote MCP server:
 | URL | `https://example.com/mcp` |
 
 Enable the server and click **Test Connection** to verify connectivity. Once connected, available tools are automatically discovered and used during chat when the model emits tool calls.
-
-## License
-
-MIT

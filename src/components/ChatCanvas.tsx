@@ -838,10 +838,16 @@ export default function ChatCanvas() {
   if (!activeChatId) {
     return (
       <div className="flex-1 min-w-0 flex items-center justify-center bg-zinc-950">
-        <div className="text-center space-y-3">
-          <Bot size={48} className="text-zinc-600 mx-auto" />
-          <p className="text-zinc-500 text-sm">Select or create a chat to get started</p>
-          <p className="text-zinc-700 text-xs">Configure your API key in the sidebar first</p>
+        <div className="text-center space-y-4 animate-fade-in">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+            <Bot size={32} className="text-zinc-600" />
+          </div>
+          <div>
+            <p className="text-zinc-400 text-sm font-medium">No chat selected</p>
+            <p className="text-zinc-600 text-xs mt-1">
+              Choose a conversation from the sidebar or create a new one
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -849,12 +855,12 @@ export default function ChatCanvas() {
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-zinc-950 overflow-x-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950 gap-2">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800/50 bg-zinc-950/80 backdrop-blur-sm gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <h1 className="text-sm font-medium text-zinc-300 truncate">
+          <h2 className="text-sm font-semibold text-zinc-200 truncate">
             {session?.name || 'Chat'}
-          </h1>
-          <span className="text-xs text-zinc-600 flex items-center gap-1 truncate">
+          </h2>
+          <span className="text-xs text-zinc-500 flex items-center gap-1 truncate bg-zinc-800/50 px-2 py-0.5 rounded-full">
             <Sparkles size={10} className="text-blue-400 shrink-0" />
             {modelName}
           </span>
@@ -935,8 +941,8 @@ export default function ChatCanvas() {
           </div>
         </div>
         {!apiKey && (
-          <div className="flex items-center gap-1 text-yellow-500 text-xs">
-            <AlertCircle size={12} />
+          <div className="flex items-center gap-1.5 text-yellow-500/90 text-xs bg-yellow-500/5 border border-yellow-500/20 px-2 py-1 rounded-full">
+            <AlertCircle size={11} />
             No API key
           </div>
         )}
@@ -945,15 +951,20 @@ export default function ChatCanvas() {
       <div className="flex-1 overflow-y-auto">
         {messages.length === 0 ? (
           <div className="flex items-center justify-center h-full">
-            <div className="text-center space-y-2">
-              <p className="text-zinc-500 text-sm">Start a conversation</p>
-              <p className="text-zinc-700 text-xs">
-                Type a message below to begin
-              </p>
+            <div className="text-center space-y-3 animate-fade-in">
+              <div className="mx-auto w-12 h-12 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                <Sparkles size={20} className="text-blue-500/40" />
+              </div>
+              <div>
+                <p className="text-zinc-500 text-sm">Start a conversation</p>
+                <p className="text-zinc-600 text-xs mt-1">
+                  Type a message below to begin
+                </p>
+              </div>
             </div>
           </div>
         ) : (
-          <div className="divide-y divide-zinc-800/50">
+          <div className="divide-y divide-zinc-800/30">
             {messages
               .filter((m) => m.role !== 'system' && m.role !== 'tool')
               .map((msg) => (
@@ -971,10 +982,10 @@ export default function ChatCanvas() {
         )}
 
         {isLoading && streamingContent && (
-          <div className="px-4 py-5">
+          <div className="px-4 py-5 animate-fade-in">
             <div className="flex gap-4">
               <div className="shrink-0 mt-1">
-                <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center ring-2 ring-emerald-600/20">
                   <Bot size={14} className="text-white" />
                 </div>
               </div>
@@ -991,15 +1002,15 @@ export default function ChatCanvas() {
         )}
 
         {isLoading && !streamingContent && (
-          <div className="px-4 py-5">
+          <div className="px-4 py-5 animate-fade-in">
             <div className="flex gap-4 items-center">
-              <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center ring-2 ring-emerald-600/20">
                 <Bot size={14} className="text-white" />
               </div>
-              <div className="flex gap-1">
-                <span className="w-2 h-2 bg-zinc-600 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 bg-zinc-600 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 bg-zinc-600 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+              <div className="flex gap-1.5">
+                <span className="w-2 h-2 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-2 h-2 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-2 h-2 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
               </div>
             </div>
           </div>

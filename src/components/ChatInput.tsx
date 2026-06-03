@@ -102,26 +102,29 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
 
   const hasAttachments = images.length > 0 || files.length > 0;
 
+  const canSend = input.trim() || images.length > 0 || files.length > 0;
+
   return (
-    <div className="border-t border-zinc-800 bg-zinc-950 p-4">
+    <div className="border-t border-zinc-800/50 bg-zinc-950/90 backdrop-blur-sm px-4 py-3">
       {pdfError && (
-        <div className="flex items-center gap-2 mb-2 px-3 py-2 bg-red-900/20 border border-red-800 rounded-lg text-xs text-red-400">
+        <div className="flex items-center gap-2 mb-2 px-3 py-2 bg-red-900/20 border border-red-800/50 rounded-lg text-xs text-red-400 animate-fade-in">
           <AlertTriangle size={12} />
           {pdfError}
         </div>
       )}
       {hasAttachments && (
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className="flex flex-wrap gap-2 mb-3 animate-fade-in">
           {images.map((img, idx) => (
             <div key={idx} className="relative group">
               <img
                 src={`data:${img.mimeType};base64,${img.base64}`}
                 alt={img.name}
-                className="h-16 w-16 object-cover rounded-lg border border-zinc-700"
+                className="h-16 w-16 object-cover rounded-lg border border-zinc-700 ring-1 ring-zinc-700/50"
               />
               <button
                 onClick={() => removeImage(idx)}
-                className="absolute -top-1 -right-1 p-0.5 bg-red-600 rounded-full text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute -top-1.5 -right-1.5 p-0.5 bg-red-600 rounded-full text-white opacity-0 group-hover:opacity-100 transition-all duration-150 hover:scale-110"
+                aria-label={`Remove ${img.name}`}
               >
                 <X size={10} />
               </button>
@@ -130,20 +133,21 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
           {files.map((f, idx) => (
             <div
               key={idx}
-              className="relative group flex items-center gap-1 px-2 py-1 bg-zinc-800 rounded-lg border border-zinc-700 text-xs text-zinc-300"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-zinc-800/70 rounded-lg border border-zinc-700/50 text-xs text-zinc-300"
             >
-              <FileText size={12} />
-              <span className="max-w-[120px] truncate">{f.name}</span>
+              <FileText size={12} className="text-zinc-500" />
+              <span className="max-w-[140px] truncate">{f.name}</span>
               <button
                 onClick={() => removeFile(idx)}
-                className="ml-1 text-zinc-500 hover:text-red-400"
+                className="ml-0.5 p-0.5 rounded hover:bg-zinc-700 text-zinc-500 hover:text-red-400 transition-colors"
+                aria-label={`Remove ${f.name}`}
               >
                 <X size={10} />
               </button>
             </div>
           ))}
           {parsingPdf && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-zinc-800 rounded-lg border border-zinc-700 text-xs text-zinc-400">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-zinc-800/70 rounded-lg border border-zinc-700/50 text-xs text-zinc-400">
               <Loader2 size={12} className="animate-spin" />
               Parsing PDF...
             </div>
@@ -151,12 +155,13 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
         </div>
       )}
 
-      <div className="flex items-end gap-2">
-        <div className="flex gap-1">
+      <div className="flex items-end gap-2.5">
+        <div className="flex gap-0.5 shrink-0 mb-0.5">
           <button
             onClick={() => imageInputRef.current?.click()}
             className="p-2 hover:bg-zinc-800 rounded-lg text-zinc-500 hover:text-zinc-300 transition-colors"
             title="Attach image"
+            aria-label="Attach image"
           >
             <Image size={18} />
           </button>
@@ -164,6 +169,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
             onClick={() => fileInputRef.current?.click()}
             className="p-2 hover:bg-zinc-800 rounded-lg text-zinc-500 hover:text-zinc-300 transition-colors"
             title="Attach file"
+            aria-label="Attach file"
           >
             <Paperclip size={18} />
           </button>
@@ -184,39 +190,50 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
           className="hidden"
         />
 
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            adjustHeight();
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder="Type a message... (Shift+Enter for new line)"
-          rows={1}
-          className="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 outline-none focus:border-blue-500 resize-none placeholder:text-zinc-500 max-h-[200px]"
-        />
-
-        <button
-          onClick={handleSend}
-          disabled={isLoading || (!input.trim() && images.length === 0 && files.length === 0)}
-          className="p-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-white transition-colors"
-        >
-          {isLoading ? (
-            <Loader2 size={18} className="animate-spin" />
-          ) : (
-            <Send size={18} />
+        <div className="flex-1 relative">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              adjustHeight();
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message..."
+            rows={1}
+            className="w-full bg-zinc-900/80 border border-zinc-700/80 rounded-2xl px-4 py-2.5 pr-10 text-sm text-zinc-200 outline-none focus:border-blue-500/70 focus:ring-1 focus:ring-blue-500/30 resize-none placeholder:text-zinc-500 max-h-[200px] transition-colors"
+          />
+          {!input && (
+            <span className="absolute right-3 bottom-2.5 text-[10px] text-zinc-600 pointer-events-none select-none">
+              &#x21E7;&#x23CE;
+            </span>
           )}
-        </button>
-        {isLoading && (
+        </div>
+
+        <div className="flex gap-1.5 shrink-0 mb-0.5">
           <button
-            onClick={onStop}
-            className="p-2.5 bg-red-600 hover:bg-red-700 rounded-xl text-white transition-colors"
-            title="Stop generation"
+            onClick={handleSend}
+            disabled={isLoading || !canSend}
+            className="p-2.5 rounded-2xl text-white transition-all duration-150 disabled:cursor-not-allowed bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:opacity-40 disabled:hover:bg-blue-600 disabled:active:scale-100"
+            aria-label="Send message"
           >
-            <Square size={18} />
+            {isLoading ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Send size={18} />
+            )}
           </button>
-        )}
+          {isLoading && (
+            <button
+              onClick={onStop}
+              className="p-2.5 bg-red-600 hover:bg-red-500 rounded-2xl text-white transition-all duration-150 active:scale-95"
+              title="Stop generation"
+              aria-label="Stop generation"
+            >
+              <Square size={18} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

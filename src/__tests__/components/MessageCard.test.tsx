@@ -232,7 +232,7 @@ describe('MessageCard', () => {
           onRegenerate={onRegenerate}
         />
       );
-      expect(screen.getByText('(edited)')).toBeInTheDocument();
+      expect(screen.getByText('edited')).toBeInTheDocument();
     });
   });
 
@@ -329,7 +329,7 @@ describe('MessageCard', () => {
   });
 
   describe('delete button', () => {
-    it('calls onDelete', () => {
+    it('calls onDelete after confirmation', () => {
       render(
         <MessageCard
           message={createMessage()}
@@ -341,6 +341,7 @@ describe('MessageCard', () => {
         />
       );
       fireEvent.click(screen.getByTitle('Delete'));
+      fireEvent.click(screen.getByTitle('Confirm delete'));
       expect(onDelete).toHaveBeenCalledWith('msg-1');
     });
   });
