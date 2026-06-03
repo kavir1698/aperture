@@ -5,6 +5,7 @@ import { MessageSquare, Plus, Trash2, Edit2, Check, X, Sparkles } from 'lucide-r
 import { useChatStore } from '@/stores/chat-store';
 import { useModelStore } from '@/stores/model-store';
 import { useConfigStore } from '@/stores/config-store';
+import ChatSearch from './ChatSearch';
 
 export default function SessionList() {
   const {
@@ -53,6 +54,7 @@ export default function SessionList() {
           <Plus size={16} />
         </button>
       </div>
+      <ChatSearch />
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {sessions.length === 0 ? (
           <p className="text-xs text-zinc-600 text-center py-8">
