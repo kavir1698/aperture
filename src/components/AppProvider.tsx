@@ -3,12 +3,15 @@
 import { useEffect } from 'react';
 import { useModelStore } from '@/stores/model-store';
 import { useConfigStore } from '@/stores/config-store';
+import { useFileSync } from '@/lib/sync';
 
 export default function AppProvider({ children }: { children: React.ReactNode }) {
   const setModels = useModelStore((s) => s.setModels);
   const setLoadingModels = useModelStore((s) => s.setLoadingModels);
   const fetchVersion = useModelStore((s) => s.fetchVersion);
   const apiKey = useConfigStore((s) => s.apiKey);
+
+  useFileSync();
 
   useEffect(() => {
     if (!apiKey) return;

@@ -8,6 +8,7 @@ import ModelSelector from '@/components/ModelSelector';
 import ApiKeyConfig, { SystemPromptConfig } from '@/components/ApiKeyConfig';
 import NamingModelSelector from '@/components/NamingModelSelector';
 import McpConfig from '@/components/McpConfig';
+import DataFileConfig from '@/components/DataFileConfig';
 
 type SidebarTab = 'chats' | 'settings';
 
@@ -28,6 +29,7 @@ export default function Home() {
             <NamingModelSelector />
             <SystemPromptConfig />
             <McpConfig />
+            <DataFileConfig />
           </div>
         )}
       </div>

@@ -1,0 +1,101 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ChatSession, MCPServerConfig, SystemPrompt } from '@/lib/types';
+
+export interface PersistedData {
+  config: {
+    apiKey: string;
+    namingModelId: string;
+    systemPrompts: SystemPrompt[];
+    activeSystemPromptId: string | null;
+    mcpServers: MCPServerConfig[];
+    selectedModelId: string;
+    configFilePath: string | null;
+  };
+  chats: {
+    sessions: ChatSession[];
+    activeChatId: string | null;
+  };
+}
+
+const BOOTSTRAP_PATH = (() => {
+  if (process.env.CHATUI_DATA_FILE) return process.env.CHATUI_DATA_FILE;
+  const dir = process.env.CHATUI_DATA_DIR || process.cwd();
+  return path.join(dir, 'chatui-data.json');
+})();
+
+function readJson(filePath: string): Record<string, unknown> | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(filePath: string, data: unknown): void {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+}
+
+export function loadData(): { data: PersistedData | null; filePath: string } {
+  const bootstrap = readJson(BOOTSTRAP_PATH);
+  const cfgPath = typeof bootstrap?.config === 'object' && bootstrap.config !== null
+    ? (bootstrap.config as Record<string, unknown>).configFilePath as string | null | undefined
+    : undefined;
+
+  if (cfgPath && typeof cfgPath === 'string' && cfgPath !== BOOTSTRAP_PATH) {
+    const actual = readJson(cfgPath);
+    if (actual) {
+      return { data: normalizeData(actual), filePath: cfgPath };
+    }
+    return { data: null, filePath: BOOTSTRAP_PATH };
+  }
+
+  return { data: bootstrap ? normalizeData(bootstrap) : null, filePath: BOOTSTRAP_PATH };
+}
+
+export function saveData(data: PersistedData): string {
+  const cfgPath = data.config.configFilePath;
+  const targetPath = (cfgPath && cfgPath !== BOOTSTRAP_PATH) ? cfgPath : BOOTSTRAP_PATH;
+
+  writeJson(targetPath, data);
+
+  if (targetPath !== BOOTSTRAP_PATH) {
+    const pointer = { config: { configFilePath: targetPath } };
+    writeJson(BOOTSTRAP_PATH, pointer);
+  }
+
+  return targetPath;
+}
+
+export function moveToPath(data: PersistedData, newPath: string): string {
+  const oldPath = data.config.configFilePath;
+  const updatedData = { ...data, config: { ...data.config, configFilePath: newPath } };
+  writeJson(newPath, updatedData);
+  const pointer = { config: { configFilePath: newPath } };
+  writeJson(BOOTSTRAP_PATH, pointer);
+  if (oldPath && oldPath !== newPath && oldPath !== BOOTSTRAP_PATH) {
+    try { fs.unlinkSync(oldPath); } catch { /* best effort */ }
+  }
+  return newPath;
+}
+
+function normalizeData(data: Partial<PersistedData>): PersistedData {
+  return {
+    config: {
+      apiKey: data.config?.apiKey ?? '',
+      namingModelId: data.config?.namingModelId ?? '',
+      systemPrompts: data.config?.systemPrompts ?? [],
+      activeSystemPromptId: data.config?.activeSystemPromptId ?? null,
+      mcpServers: data.config?.mcpServers ?? [],
+      selectedModelId: data.config?.selectedModelId ?? 'deepseek/deepseek-v4-flash',
+      configFilePath: data.config?.configFilePath ?? null,
+    },
+    chats: {
+      sessions: data.chats?.sessions ?? [],
+      activeChatId: data.chats?.activeChatId ?? null,
+    },
+  };
+}
