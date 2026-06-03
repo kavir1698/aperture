@@ -15,6 +15,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Aperture — OpenRouter Chat Client",
   description: "Multimodal OpenRouter Chat Client with MCP support",
+  icons: {
+    icon: "/aperture.png",
+  },
 };
 
 export default function RootLayout({
