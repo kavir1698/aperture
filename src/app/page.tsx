@@ -27,7 +27,7 @@ function SettingsSection({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <div className="rounded-xl border border-zinc-800/50 bg-zinc-900/50 overflow-hidden">
+    <div className="rounded-xl border border-zinc-800/50 bg-zinc-900/50">
       <button
         onClick={() => setOpen(!open)}
         className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-zinc-800/30 transition-colors"

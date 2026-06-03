@@ -53,7 +53,7 @@ export default function NamingModelSelector() {
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl z-50 max-h-72 overflow-hidden flex flex-col">
+        <div className="absolute top-full left-0 right-0 mt-1 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl z-50 max-h-96 overflow-hidden flex flex-col">
           <div className="p-2 border-b border-zinc-700">
             <div className="flex items-center gap-2 px-2 py-1.5 bg-zinc-900 rounded">
               <Search size={14} className="text-zinc-500" />
