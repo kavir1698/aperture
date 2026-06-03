@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Settings, MessageSquare, PanelLeftClose, PanelLeft } from 'lucide-react';
 import SessionList from './SessionList';
 
@@ -11,8 +11,45 @@ interface SidebarProps {
   onTabChange: (tab: Tab) => void;
 }
 
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 480;
+const DEFAULT_SIDEBAR_WIDTH = 320;
+const COLLAPSED_WIDTH = 48;
+
 export default function Sidebar({ tab, onTabChange }: SidebarProps) {
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+  const [resizing, setResizing] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+
+  const handleMouseMove = useCallback(
+    (e: MouseEvent) => {
+      if (!resizing || !sidebarRef.current) return;
+      const rect = sidebarRef.current.getBoundingClientRect();
+      const newWidth = e.clientX - rect.left;
+      setSidebarWidth(Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, newWidth)));
+    },
+    [resizing]
+  );
+
+  const handleMouseUp = useCallback(() => {
+    setResizing(false);
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  }, []);
+
+  useEffect(() => {
+    if (resizing) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [resizing, handleMouseMove, handleMouseUp]);
 
   if (collapsed) {
     return (
@@ -44,7 +81,11 @@ export default function Sidebar({ tab, onTabChange }: SidebarProps) {
   }
 
   return (
-    <div className="w-80 flex flex-col bg-zinc-900 border-r border-zinc-800 shrink-0">
+    <div
+      ref={sidebarRef}
+      className="flex flex-col bg-zinc-900 border-r border-zinc-800 shrink-0 relative group/sidebar"
+      style={{ width: sidebarWidth }}
+    >
       <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
         <div className="flex items-center gap-2">
           <img
@@ -89,6 +130,20 @@ export default function Sidebar({ tab, onTabChange }: SidebarProps) {
 
       <div className="flex-1 overflow-y-auto">
         <SessionList />
+      </div>
+
+      {/* Resize handle */}
+      <div
+        className="absolute top-0 right-0 w-1.5 h-full cursor-col-resize z-10
+                   opacity-0 group-hover/sidebar:opacity-100 hover:opacity-100
+                   transition-opacity"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          setResizing(true);
+        }}
+      >
+        {/* Visual indicator on hover */}
+        <div className="absolute top-0 right-0 w-0.5 h-full bg-blue-500/50 rounded-full opacity-0 group-hover/sidebar:opacity-100" />
       </div>
     </div>
   );

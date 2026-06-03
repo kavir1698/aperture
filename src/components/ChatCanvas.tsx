@@ -837,7 +837,7 @@ export default function ChatCanvas() {
 
   if (!activeChatId) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-zinc-950">
+      <div className="flex-1 min-w-0 flex items-center justify-center bg-zinc-950">
         <div className="text-center space-y-3">
           <Bot size={48} className="text-zinc-600 mx-auto" />
           <p className="text-zinc-500 text-sm">Select or create a chat to get started</p>
@@ -848,7 +848,7 @@ export default function ChatCanvas() {
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-950">
+    <div className="flex-1 min-w-0 flex flex-col bg-zinc-950 overflow-x-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950 gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <h1 className="text-sm font-medium text-zinc-300 truncate">
