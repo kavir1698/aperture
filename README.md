@@ -1,36 +1,247 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Aperture
 
-## Getting Started
+A dark-mode-first, multimodal chat client for the [OpenRouter](https://openrouter.ai) API with Model Context Protocol (MCP) support. A single-user, self-hosted web application that gives you a polished interface to hundreds of AI models for text or image generation.
 
-First, run the development server:
+## Features
+
+### Core Chat
+- **Streaming responses** — real-time token-by-token SSE streaming with typing indicator
+- **Message editing & forking** — edit any message; subsequent messages are truncated and the conversation rewinds from that point
+- **Regenerate & resend** — retry the last assistant response or resend from any message
+- **Stop generation** — abort in-progress streaming without losing partial content
+- **Delete individual messages** — remove any message from the history
+- **Copy to clipboard** — one-click copy for any message content
+- **Auto-naming** — after the first exchange, a configurable naming model generates a concise session title
+
+### Model Selection
+- **Dynamic model catalog** — fetches all available OpenRouter models on launch
+- **Searchable combobox** — filter by model name or ID
+- **Per-session model** — each chat can use a different model independently
+- **Manual refresh** — refresh the model list without reloading the page
+
+### Multimodal Input
+- **Image upload** — attach images (JPEG, PNG, WebP, etc.) sent as base64
+- **File upload** — attach text/code files; contents are appended to the prompt with delimiters
+- **PDF parsing** — server-side text extraction via pdf.js, page-by-page
+
+### Multimodal Output
+- **Image generation** — auto-detects image-capable models (Stable Diffusion, Flux, DALL-E, Midjourney, Ideogram, etc.)
+- **Inline image display** — generated images render inline, clickable to view full-size
+- **Streaming fallback** — automatically retries with non-streaming when streaming produces no content
+
+### System Prompts
+- **Create, edit, delete** — named system prompts with custom content
+- **Per-chat assignment** — assign a system prompt to any chat session
+- **Global default** — set a default system prompt for new chats
+
+### MCP (Model Context Protocol) Integration
+- **Local servers** — spawn stdio-based MCP processes (e.g., `npx -y @modelcontextprotocol/server-memory`)
+- **Remote servers** — connect to HTTP/SSE MCP endpoints
+- **Enable/disable** — toggle servers independently
+- **Connection testing** — one-click test with success/failure feedback
+- **Tool execution loop** — intercepts `tool_calls`, executes via MCP bridge, and continues the conversation (up to 10 rounds)
+
+### Token & Cost Tracking
+- **Per-message tokens** — prompt/completion/total token counts per assistant message
+- **Session-level aggregation** — total tokens and estimated cost in the chat header
+- **Cost calculation** — computed from OpenRouter model pricing data
+- **Human-readable formatting** — locale-formatted token counts and adaptive USD cost display
+
+### User Experience
+- **Dark-mode-first** — slate/zinc palette throughout
+- **Collapsible sidebar** — toggle between full-width and icon-only collapsed states
+- **Drag-to-resize sidebar** — adjustable width from 200px to 480px
+- **Tab navigation** — Chats and Settings tabs in the sidebar
+- **Syntax highlighting** — code blocks highlighted via highlight.js (github-dark theme)
+- **GitHub Flavored Markdown** — tables, task lists, strikethrough, and raw HTML support
+
+### Persistence
+- **JSON file storage** — all data saved to a single JSON file on disk
+- **Custom path support** — configure the data file location via UI or environment variables
+- **Pointer file** — the bootstrap file can point to a data file elsewhere without moving it
+- **State sync** — debounced saves (2s) with immediate flush on page unload
+
+## Quick Start
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org) 22 or later
+- An [OpenRouter API key](https://openrouter.ai/keys)
+
+### Development
 
 ```bash
+# Install dependencies
+npm install
+
+# Start the development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) and enter your OpenRouter API key in Settings.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Production Build
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build
+npm start
+```
 
-## Learn More
+### Docker
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+# Build and start
+docker compose up -d
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Stop
+docker compose down
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The container exposes port 3000. Mount a volume for persistent data:
 
-## Deploy on Vercel
+```yaml
+services:
+  aperture:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - APERTURE_DATA_DIR=/app/data
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Portable / Offline Deployment
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Aperture stores all configuration and chat history in a single JSON file, making it fully portable.
+
+### Option 1: Environment Variables
+
+Set the data file location before starting:
+
+```bash
+# Custom file path
+APERTURE_DATA_FILE=/path/to/my-data.json npm start
+
+# Custom directory (file will be named aperture-data.json)
+APERTURE_DATA_DIR=/path/to/dir npm start
+```
+
+### Option 2: UI Configuration
+
+In the Settings panel, use the **Data File** section to change the storage path at runtime. The bootstrap file is updated with a pointer to the new location; no data is lost.
+
+### Option 3: Self-Contained Directory
+
+For a fully portable setup, place the `aperture-data.json` alongside the application and set `APERTURE_DATA_DIR` to the current directory:
+
+```bash
+APERTURE_DATA_DIR=. npm start
+```
+
+### Docker Data Persistence
+
+Mount a volume for the data file:
+
+```bash
+docker compose up -d
+# Data is written inside the container by default. Mount a volume to persist:
+docker run -v $(pwd)/data:/app/data -e APERTURE_DATA_DIR=/app/data -p 3000:3000 aperture
+```
+
+## Configuration
+
+| Environment Variable | Description | Default |
+|---|---|---|
+| `APERTURE_DATA_FILE` | Full path to the JSON data file | `./aperture-data.json` |
+| `APERTURE_DATA_DIR` | Directory for the data file | `cwd()` |
+
+All other settings (API key, system prompts, MCP servers, model selection) are configured through the web UI and persisted to the data file.
+
+## Architecture
+
+```
+src/
+├── app/
+│   ├── api/
+│   │   ├── chat/route.ts       POST proxy to OpenRouter /chat/completions (SSE)
+│   │   ├── data/route.ts       GET/PUT for data file read/write
+│   │   ├── mcp/route.ts        POST MCP lifecycle (connect, listTools, execute, disconnect)
+│   │   ├── models/route.ts     GET proxy to OpenRouter /models
+│   │   └── parse-pdf/route.ts  POST server-side PDF text extraction
+│   ├── layout.tsx              Root layout (dark mode, fonts)
+│   └── page.tsx                Main page (sidebar + chat canvas or settings)
+├── components/
+│   ├── ChatCanvas.tsx          Chat display + SSE streaming + MCP tool loop
+│   ├── ChatInput.tsx           Text input + image/file/PDF upload
+│   ├── Sidebar.tsx             Collapsible sidebar with resize
+│   ├── SessionList.tsx         Chat session list (create/rename/delete)
+│   ├── MessageCard.tsx         Individual message (edit/copy/regenerate/delete)
+│   ├── MarkdownRenderer.tsx    Markdown rendering with syntax highlighting
+│   ├── ModelSelector.tsx       Global model search/select
+│   ├── NamingModelSelector.tsx Auto-naming model picker
+│   ├── ApiKeyConfig.tsx        API key + system prompt management
+│   ├── McpConfig.tsx           MCP server CRUD + connection testing
+│   └── DataFileConfig.tsx      View/change data file path
+├── lib/
+│   ├── storage.ts              JSON file persistence layer
+│   ├── sync.ts                 Client-side state sync with debounce
+│   ├── types.ts                TypeScript interfaces
+│   └── utils.ts                Cost calculation, image extraction, base64 helpers
+└── stores/
+    ├── chat-store.ts           Zustand store for sessions + messages
+    ├── config-store.ts         Zustand store for API key + system prompts + MCP
+    └── model-store.ts          Zustand store for fetched models + selection
+```
+
+### Data Flow
+
+1. All OpenRouter API calls are proxied through Next.js **Route Handlers** to avoid CORS and keep the API key server-side.
+2. SSE streaming is intercepted server-side to extract `usage` and `tool_calls` metadata as typed JSON events.
+3. Client-side state is managed by **Zustand** with localStorage persistence as a fallback initialization layer.
+4. On every state change, a **debounced PUT** to `/api/data` saves the full state to disk.
+5. MCP tool calls are intercepted in the client, executed through the `/api/mcp` bridge, and results are appended to the conversation for resubmission.
+
+### Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router) |
+| UI Library | React 19 |
+| Styling | Tailwind CSS v4 |
+| State | Zustand v5 |
+| Icons | Lucide React |
+| Markdown | react-markdown + remark-gfm + rehype-highlight |
+| Syntax Highlighting | highlight.js (github-dark) |
+| ID Generation | uuid v4 |
+| PDF Parsing | pdfjs-dist v4 |
+| Runtime | Node.js 22 |
+
+## MCP Setup
+
+### Local MCP Server
+
+Add a local MCP server in Settings > MCP Servers:
+
+| Field | Value |
+|---|---|
+| Name | Memory |
+| Type | Local |
+| Command | `npx -y @modelcontextprotocol/server-memory` |
+
+### Remote MCP Server
+
+Add a remote MCP server:
+
+| Field | Value |
+|---|---|
+| Name | My Server |
+| Type | Remote |
+| URL | `https://example.com/mcp` |
+
+Enable the server and click **Test Connection** to verify connectivity. Once connected, available tools are automatically discovered and used during chat when the model emits tool calls.
+
+## License
+
+MIT
