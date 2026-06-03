@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw, Trash2, RefreshCw, Copy, Check } from 'lucide-react';
+import { User, Bot, Edit2, Save, X, GripHorizontal, Wrench, RotateCcw, Trash2, RefreshCw, Copy, Check, Coins } from 'lucide-react';
 import type { ChatMessage } from '@/lib/types';
-import { formatTimestamp } from '@/lib/utils';
+import { formatTimestamp, formatTokens, formatCost, calculateCost } from '@/lib/utils';
+import { useChatStore } from '@/stores/chat-store';
+import { useModelStore } from '@/stores/model-store';
 import MarkdownRenderer from './MarkdownRenderer';
 
 interface MessageCardProps {
@@ -227,9 +229,32 @@ export default function MessageCard({
                 ))}
               </div>
             )}
+
+            {message.tokensUsed && !isUser && (
+              <TokensDisplay tokens={message.tokensUsed} />
+            )}
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function TokensDisplay({ tokens }: { tokens: NonNullable<ChatMessage['tokensUsed']> }) {
+  const activeChatId = useChatStore((s) => s.activeChatId);
+  const session = useChatStore((s) => s.sessions.find((sess) => sess.id === activeChatId));
+  const modelPricing = useModelStore((s) =>
+    session ? s.models.find((m) => m.id === session.modelId)?.pricing : undefined
+  );
+  const cost = calculateCost(tokens, modelPricing);
+
+  return (
+    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-600 font-mono">
+      <Coins size={10} />
+      <span>{formatTokens(tokens)}</span>
+      {cost !== null && (
+        <span className="text-zinc-500 ml-1">· {formatCost(cost)}</span>
+      )}
     </div>
   );
 }

@@ -62,6 +62,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Forward a usage event at the end of the stream so the client can capture token counts.
+    // OpenRouter includes usage in the final chunk before [DONE] during streaming.
+    // We intercept it here and send it as a typed event for reliable client extraction.
+
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
@@ -74,6 +78,7 @@ export async function POST(request: NextRequest) {
         let buffer = '';
         let hasToolCalls = false;
         const toolCallsMap = new Map<number, { id: string; name: string; arguments: string }>();
+        let lastUsage: Record<string, number> | null = null;
 
         try {
           while (true) {
@@ -98,6 +103,10 @@ export async function POST(request: NextRequest) {
                 const parsed = JSON.parse(data);
                 const choice = parsed.choices?.[0];
 
+                if (parsed.usage) {
+                  lastUsage = parsed.usage;
+                }
+
                 if (choice?.delta?.tool_calls) {
                   hasToolCalls = true;
                   for (const tc of choice.delta.tool_calls) {
@@ -119,6 +128,20 @@ export async function POST(request: NextRequest) {
                 controller.enqueue(encoder.encode(`data: ${data}\n\n`));
               }
             }
+          }
+
+          // Flush any remaining usage captured from final buffer line
+          if (buffer.trim().startsWith('data: ') && buffer.trim().slice(6) !== '[DONE]') {
+            try {
+              const parsed = JSON.parse(buffer.trim().slice(6));
+              if (parsed.usage) lastUsage = parsed.usage;
+            } catch {}
+          }
+
+          if (lastUsage) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: 'usage', usage: lastUsage })}\n\n`)
+            );
           }
 
           if (hasToolCalls && toolCallsMap.size > 0) {

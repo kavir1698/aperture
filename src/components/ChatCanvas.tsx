@@ -5,10 +5,13 @@ import { useChatStore } from '@/stores/chat-store';
 import { useConfigStore } from '@/stores/config-store';
 import { useModelStore } from '@/stores/model-store';
 import { v4 as uuidv4 } from 'uuid';
-import type { ChatMessage, ToolCall } from '@/lib/types';
+import type { ChatMessage, ToolCall, TokenUsage } from '@/lib/types';
 import {
   extractImagesFromContent,
   getImageModelModalities,
+  formatTokens,
+  formatCost,
+  calculateCost,
 } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import MessageCard from './MessageCard';
@@ -25,6 +28,7 @@ export default function ChatCanvas() {
     addMessage,
     updateMessage,
     updateMessageImages,
+    updateMessageTokens,
     deleteMessage,
     truncateAfter,
     renameChat,
@@ -66,6 +70,25 @@ export default function ChatCanvas() {
     if (!chatSystemPromptId) return null;
     return systemPrompts.find((p) => p.id === chatSystemPromptId) || null;
   }, [chatSystemPromptId, systemPrompts]);
+
+  const totalTokens = useMemo(() => {
+    const assistantMsgs = messages.filter((m) => m.role === 'assistant' && m.tokensUsed);
+    if (assistantMsgs.length === 0) return null;
+    return assistantMsgs.reduce(
+      (acc, m) => ({
+        prompt_tokens: acc.prompt_tokens + m.tokensUsed!.prompt_tokens,
+        completion_tokens: acc.completion_tokens + m.tokensUsed!.completion_tokens,
+        total_tokens: acc.total_tokens + m.tokensUsed!.total_tokens,
+      }),
+      { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } as TokenUsage
+    );
+  }, [messages]);
+
+  const totalCost = useMemo(() => {
+    if (!totalTokens) return null;
+    const model = models.find((m) => m.id === (session?.modelId || selectedModelId));
+    return calculateCost(totalTokens, model?.pricing);
+  }, [totalTokens, models, session?.modelId, selectedModelId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -233,9 +256,10 @@ export default function ChatCanvas() {
       reader: ReadableStreamDefaultReader<Uint8Array>,
       assistantId: string,
       decoder: TextDecoder
-    ): Promise<{ fullContent: string; toolCalls: ToolCall[] | undefined; images: string[] }> => {
+    ): Promise<{ fullContent: string; toolCalls: ToolCall[] | undefined; images: string[]; usage?: TokenUsage }> => {
       let fullContent = '';
       let toolCalls: ToolCall[] | undefined;
+      let usage: TokenUsage | undefined;
       let buffer = '';
       let lastMessageContent = '';
       let lastMessageImages: string[] = [];
@@ -256,6 +280,11 @@ export default function ChatCanvas() {
 
           try {
             const parsed = JSON.parse(data);
+
+            if (parsed.type === 'usage') {
+              usage = parsed.usage as TokenUsage;
+              continue;
+            }
 
             if (parsed.type === 'tool_calls') {
               toolCalls = parsed.tool_calls as ToolCall[];
@@ -292,21 +321,27 @@ export default function ChatCanvas() {
         if (finalData !== '[DONE]') {
           try {
             const parsed = JSON.parse(finalData);
-            const deltaContent = parsed.choices?.[0]?.delta?.content;
-            if (deltaContent) {
-              fullContent += deltaContent;
-              appendStreamingContent(deltaContent);
-            }
-            const msgContent = parsed.choices?.[0]?.message?.content;
-            if (msgContent) {
-              lastMessageContent = msgContent;
-            }
-            const msgImages = parsed.choices?.[0]?.message?.images;
-            if (msgImages && Array.isArray(msgImages)) {
-              lastMessageImages = msgImages.map(
-                (img: { image_url?: { url?: string }; url?: string }) =>
-                  img.image_url?.url || img.url || ''
-              ).filter(Boolean);
+
+            if (parsed.type === 'usage') {
+              usage = parsed.usage as TokenUsage;
+            } else {
+              const deltaContent = parsed.choices?.[0]?.delta?.content;
+              if (deltaContent) {
+                fullContent += deltaContent;
+                appendStreamingContent(deltaContent);
+              }
+              const msgContent = parsed.choices?.[0]?.message?.content;
+              if (msgContent) {
+                lastMessageContent = msgContent;
+              }
+              const msgImages = parsed.choices?.[0]?.message?.images;
+              if (msgImages && Array.isArray(msgImages)) {
+                lastMessageImages = msgImages.map(
+                  (img: { image_url?: { url?: string }; url?: string }) =>
+                    img.image_url?.url || img.url || ''
+                ).filter(Boolean);
+              }
+              if (parsed.usage) usage = parsed.usage;
             }
           } catch {}
         }
@@ -325,7 +360,7 @@ export default function ChatCanvas() {
         }
       }
 
-      return { fullContent, toolCalls, images: lastMessageImages };
+      return { fullContent, toolCalls, images: lastMessageImages, usage };
     },
     [appendStreamingContent, setStreamingContent]
   );
@@ -430,6 +465,7 @@ export default function ChatCanvas() {
         let fullContent = streamResult.fullContent;
         const { toolCalls } = streamResult;
         const streamImages = streamResult.images || [];
+        let accumulatedUsage: TokenUsage | undefined = streamResult.usage;
 
         if (streamImages.length > 0) {
           updateMessageImages(activeChatId, assistantId, streamImages);
@@ -482,6 +518,17 @@ export default function ChatCanvas() {
                 updateMessageImages(activeChatId, assistantId, imageUrls);
               }
             }
+
+            const fallbackUsage = fallbackData.usage as TokenUsage | undefined;
+            if (fallbackUsage) {
+              accumulatedUsage = accumulatedUsage
+                ? {
+                    prompt_tokens: accumulatedUsage.prompt_tokens + fallbackUsage.prompt_tokens,
+                    completion_tokens: accumulatedUsage.completion_tokens + fallbackUsage.completion_tokens,
+                    total_tokens: accumulatedUsage.total_tokens + fallbackUsage.total_tokens,
+                  }
+                : fallbackUsage;
+            }
           }
         }
 
@@ -505,6 +552,7 @@ export default function ChatCanvas() {
             timestamp: Date.now(),
           };
           addMessage(activeChatId, followUpMsg);
+          let followUpUsage: TokenUsage | undefined;
 
           const convMessages: Record<string, unknown>[] = [];
           if (chatSystemPrompt?.content) {
@@ -570,12 +618,28 @@ export default function ChatCanvas() {
             const followResult = await streamResponse(followReader, followUpAssistantId, decoder);
             currentContent = followResult.fullContent;
             currentToolCalls = followResult.toolCalls || [];
+            if (followResult.usage) {
+              followUpUsage = followUpUsage
+                ? {
+                    prompt_tokens: followUpUsage.prompt_tokens + followResult.usage.prompt_tokens,
+                    completion_tokens: followUpUsage.completion_tokens + followResult.usage.completion_tokens,
+                    total_tokens: followUpUsage.total_tokens + followResult.usage.total_tokens,
+                  }
+                : followResult.usage;
+            }
           }
 
           updateMessage(activeChatId, followUpAssistantId, currentContent);
+          if (followUpUsage) {
+            updateMessageTokens(activeChatId, followUpAssistantId, followUpUsage);
+          }
           updateMessage(activeChatId, assistantId, fullContent);
         } else {
           updateMessage(activeChatId, assistantId, fullContent);
+        }
+
+        if (accumulatedUsage) {
+          updateMessageTokens(activeChatId, assistantId, accumulatedUsage);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
@@ -774,6 +838,12 @@ export default function ChatCanvas() {
             <Sparkles size={10} className="text-blue-400 shrink-0" />
             {modelName}
           </span>
+          {totalTokens && (
+            <span className="text-[10px] text-zinc-700 font-mono ml-1">
+              {formatTokens(totalTokens)}
+              {totalCost !== null && ` · ${formatCost(totalCost)}`}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <select

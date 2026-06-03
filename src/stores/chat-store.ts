@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { ChatSession, ChatMessage } from '@/lib/types';
+import type { ChatSession, ChatMessage, TokenUsage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface ChatState {
@@ -20,6 +20,7 @@ interface ChatState {
   addMessage: (chatId: string, message: ChatMessage) => void;
   updateMessage: (chatId: string, messageId: string, content: string, toolCalls?: ChatMessage['toolCalls']) => void;
   updateMessageImages: (chatId: string, messageId: string, images: string[]) => void;
+  updateMessageTokens: (chatId: string, messageId: string, tokens: TokenUsage) => void;
   deleteMessage: (chatId: string, messageId: string) => void;
   truncateAfter: (chatId: string, messageId: string) => void;
   getActiveSession: () => ChatSession | undefined;
@@ -110,6 +111,20 @@ export const useChatStore = create<ChatState>()(
                   ...s,
                   messages: s.messages.map((m) =>
                     m.id === messageId ? { ...m, images } : m
+                  ),
+                  updatedAt: Date.now(),
+                }
+              : s
+          ),
+        })),
+      updateMessageTokens: (chatId, messageId, tokens) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === chatId
+              ? {
+                  ...s,
+                  messages: s.messages.map((m) =>
+                    m.id === messageId ? { ...m, tokensUsed: tokens } : m
                   ),
                   updatedAt: Date.now(),
                 }

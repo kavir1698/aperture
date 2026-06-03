@@ -1,3 +1,5 @@
+import type { TokenUsage } from './types';
+
 export function cn(...inputs: (string | undefined | false | null)[]) {
   return inputs.filter(Boolean).join(" ");
 }
@@ -107,4 +109,25 @@ function isImageUrl(url: string): boolean {
     url.includes('openrouter.ai') ||
     url.includes('cdn.openrouter') ||
     url.includes('image-generation');
+}
+
+export function calculateCost(usage: TokenUsage, pricing?: { prompt: string; completion: string }): number | null {
+  if (!pricing) return null;
+  const promptCost = usage.prompt_tokens * parseFloat(pricing.prompt);
+  const completionCost = usage.completion_tokens * parseFloat(pricing.completion);
+  return promptCost + completionCost;
+}
+
+export function formatCost(cost: number): string {
+  if (cost >= 0.01) return `$${cost.toFixed(2)}`;
+  if (cost >= 0.0001) return `$${cost.toFixed(4)}`;
+  return `$${cost.toExponential(2)}`;
+}
+
+export function formatTokens(usage: TokenUsage): string {
+  const parts = [`${usage.total_tokens.toLocaleString()} tok`];
+  if (usage.prompt_tokens !== usage.total_tokens) {
+    parts.push(`${usage.prompt_tokens.toLocaleString()} in, ${usage.completion_tokens.toLocaleString()} out`);
+  }
+  return parts.join(' · ');
 }

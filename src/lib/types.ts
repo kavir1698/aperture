@@ -28,6 +28,12 @@ export interface MCPTool {
   inputSchema: Record<string, unknown>;
 }
 
+export interface TokenUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -38,6 +44,7 @@ export interface ChatMessage {
   toolCallId?: string;
   timestamp: number;
   edited?: boolean;
+  tokensUsed?: TokenUsage;
 }
 
 export interface ToolCall {
