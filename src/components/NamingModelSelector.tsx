@@ -9,6 +9,13 @@ import {
 import { useModelStore } from '@/stores/model-store';
 import { useConfigStore } from '@/stores/config-store';
 import { cn } from '@/lib/utils';
+import type { ProviderType } from '@/lib/types';
+
+const PROVIDER_LABELS: Record<ProviderType, { label: string; classes: string }> = {
+  openrouter: { label: 'OR', classes: 'bg-blue-600/20 text-blue-400 border-blue-600/30' },
+  openai: { label: 'OpenAI', classes: 'bg-green-600/20 text-green-400 border-green-600/30' },
+  anthropic: { label: 'Claude', classes: 'bg-orange-600/20 text-orange-400 border-orange-600/30' },
+};
 
 export default function NamingModelSelector() {
   const [open, setOpen] = useState(false);
@@ -92,7 +99,14 @@ export default function NamingModelSelector() {
                     m.id === namingModelId && 'bg-blue-600/20 text-blue-300'
                   )}
                 >
-                  <div className="font-medium text-zinc-200 truncate">{m.name}</div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium text-zinc-200 truncate">{m.name}</span>
+                    {m.provider && PROVIDER_LABELS[m.provider] && (
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full border leading-none shrink-0 ${PROVIDER_LABELS[m.provider].classes}`}>
+                        {PROVIDER_LABELS[m.provider].label}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-zinc-500 truncate">{m.id}</div>
                 </button>
               ))

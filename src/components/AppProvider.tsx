@@ -4,21 +4,30 @@ import { useEffect } from 'react';
 import { useModelStore } from '@/stores/model-store';
 import { useConfigStore } from '@/stores/config-store';
 import { useFileSync } from '@/lib/sync';
+import type { ProviderType } from '@/lib/types';
 
 export default function AppProvider({ children }: { children: React.ReactNode }) {
   const setModels = useModelStore((s) => s.setModels);
   const setLoadingModels = useModelStore((s) => s.setLoadingModels);
   const fetchVersion = useModelStore((s) => s.fetchVersion);
-  const apiKey = useConfigStore((s) => s.apiKey);
+  const apiKeys = useConfigStore((s) => s.apiKeys);
 
   useFileSync();
 
   useEffect(() => {
-    if (!apiKey) return;
+    const activeKeys: Partial<Record<ProviderType, string>> = {};
+    for (const [provider, key] of Object.entries(apiKeys)) {
+      if (key) activeKeys[provider as ProviderType] = key;
+    }
+    if (Object.keys(activeKeys).length === 0) return;
+
     setLoadingModels(true);
-    fetch('/api/models', {
-      headers: { 'x-openrouter-key': apiKey },
-    })
+
+    const params = new URLSearchParams({
+      providers: JSON.stringify(activeKeys),
+    });
+
+    fetch(`/api/models?${params.toString()}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.data) {
@@ -26,7 +35,7 @@ export default function AppProvider({ children }: { children: React.ReactNode })
         }
       })
       .catch(() => setLoadingModels(false));
-  }, [apiKey, fetchVersion, setModels, setLoadingModels]);
+  }, [apiKeys, fetchVersion, setModels, setLoadingModels]);
 
   return <>{children}</>;
 }

@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useModelStore } from '@/stores/model-store';
-import type { OpenRouterModel } from '@/lib/types';
+import type { AIModel } from '@/lib/types';
 
-function createModel(overrides: Partial<OpenRouterModel> = {}): OpenRouterModel {
+function createModel(overrides: Partial<AIModel> = {}): AIModel {
   return {
     id: 'test/model-v1',
     name: 'Test Model',
+    provider: 'openrouter',
     ...overrides,
   };
 }

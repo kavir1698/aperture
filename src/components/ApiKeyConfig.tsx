@@ -4,49 +4,75 @@ import { useState } from 'react';
 import { Key, Eye, EyeOff, Save, Plus, Trash2, Check } from 'lucide-react';
 import { useConfigStore } from '@/stores/config-store';
 import { v4 as uuidv4 } from 'uuid';
+import type { ProviderType } from '@/lib/types';
+import { PROVIDER_META } from '@/lib/types';
 
-export default function ApiKeyConfig() {
-  const { apiKey, setApiKey } = useConfigStore();
+function ProviderKeyInput({ providerId }: { providerId: ProviderType }) {
+  const meta = PROVIDER_META[providerId];
+  const apiKeys = useConfigStore((s) => s.apiKeys);
+  const setProviderApiKey = useConfigStore((s) => s.setProviderApiKey);
   const [showKey, setShowKey] = useState(false);
-  const [inputKey, setInputKey] = useState(apiKey);
+  const [inputKey, setInputKey] = useState(apiKeys[providerId] || '');
   const [saved, setSaved] = useState(false);
 
   const handleSave = () => {
-    setApiKey(inputKey);
+    setProviderApiKey(providerId, inputKey);
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 text-sm font-medium text-zinc-400 uppercase tracking-wider">
-        <Key size={14} />
-        API Key
-      </div>
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <input
-            type={showKey ? 'text' : 'password'}
-            value={inputKey}
-            onChange={(e) => setInputKey(e.target.value)}
-            placeholder="sk-or-v1-..."
-            className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 pr-10 text-sm text-zinc-200 outline-none focus:border-blue-500 transition-colors"
-          />
-          <button
-            onClick={() => setShowKey(!showKey)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
-          >
-            {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-        </div>
+    <div className="flex gap-2">
+      <div className="relative flex-1">
+        <input
+          type={showKey ? 'text' : 'password'}
+          value={inputKey}
+          onChange={(e) => setInputKey(e.target.value)}
+          placeholder={meta.placeholder}
+          className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg px-3 py-2 pr-10 text-sm text-zinc-200 outline-none focus:border-blue-500 transition-colors"
+        />
         <button
-          onClick={handleSave}
-          className="px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white text-sm transition-colors flex items-center gap-1"
+          onClick={() => setShowKey(!showKey)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+          aria-label={showKey ? 'Hide key' : 'Show key'}
         >
-          {saved ? <Check size={14} /> : <Save size={14} />}
-          {saved ? 'Saved' : 'Save'}
+          {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
         </button>
       </div>
+      <button
+        onClick={handleSave}
+        className="px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white text-sm transition-colors flex items-center gap-1 shrink-0"
+      >
+        {saved ? <Check size={14} /> : <Save size={14} />}
+        {saved ? 'Saved' : 'Save'}
+      </button>
+    </div>
+  );
+}
+
+export default function ApiKeyConfig() {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 text-sm font-medium text-zinc-400 uppercase tracking-wider">
+        <Key size={14} />
+        API Keys
+      </div>
+      {(['openrouter', 'openai', 'anthropic'] as const).map((providerId) => {
+        const meta = PROVIDER_META[providerId];
+        return (
+          <div key={providerId} className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-zinc-400">
+                {meta.icon} {meta.name}
+              </span>
+              {providerId === 'openrouter' && (
+                <span className="text-[10px] text-zinc-600 bg-zinc-800/50 px-1.5 py-0.5 rounded-full">default</span>
+              )}
+            </div>
+            <ProviderKeyInput providerId={providerId} />
+          </div>
+        );
+      })}
     </div>
   );
 }

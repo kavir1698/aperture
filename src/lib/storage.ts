@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ChatSession, MCPServerConfig, SystemPrompt } from '@/lib/types';
+import type { ChatSession, MCPServerConfig, SystemPrompt, ProviderType, ProviderConfig } from '@/lib/types';
 
 export interface PersistedData {
   config: {
     apiKey: string;
+    apiKeys: Record<ProviderType, string>;
+    providers: ProviderConfig[];
     namingModelId: string;
     systemPrompts: SystemPrompt[];
     activeSystemPromptId: string | null;
@@ -83,9 +85,18 @@ export function moveToPath(data: PersistedData, newPath: string): string {
 }
 
 function normalizeData(data: Partial<PersistedData>): PersistedData {
+  const apiKey = data.config?.apiKey ?? '';
+  const apiKeys = data.config?.apiKeys ?? { openrouter: apiKey, openai: '', anthropic: '' };
+  const providers = data.config?.providers ?? [
+    { id: 'openrouter' as ProviderType, name: 'OpenRouter', apiKey: apiKey || apiKeys.openrouter || '', enabled: (apiKey || apiKeys.openrouter || '').length > 0 },
+    { id: 'openai' as ProviderType, name: 'OpenAI', apiKey: apiKeys.openai || '', enabled: (apiKeys.openai || '').length > 0 },
+    { id: 'anthropic' as ProviderType, name: 'Anthropic', apiKey: apiKeys.anthropic || '', enabled: (apiKeys.anthropic || '').length > 0 },
+  ];
   return {
     config: {
-      apiKey: data.config?.apiKey ?? '',
+      apiKey,
+      apiKeys,
+      providers,
       namingModelId: data.config?.namingModelId ?? '',
       systemPrompts: data.config?.systemPrompts ?? [],
       activeSystemPromptId: data.config?.activeSystemPromptId ?? null,

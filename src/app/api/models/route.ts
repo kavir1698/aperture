@@ -1,32 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { ProviderType, AIModel } from '@/lib/types';
+import { fetchModelsForProvider } from '@/lib/providers/registry';
 
 export async function GET(request: NextRequest) {
-  const apiKey = request.headers.get('x-openrouter-key');
-  if (!apiKey) {
-    return NextResponse.json({ error: 'API key required' }, { status: 401 });
+  const params = request.nextUrl.searchParams;
+  const providersParam = params.get('providers');
+  const providerKeys: Record<string, string> = {};
+
+  if (providersParam) {
+    try {
+      const parsed = JSON.parse(providersParam);
+      Object.assign(providerKeys, parsed);
+    } catch {
+      // fall through to legacy header
+    }
+  }
+
+  const legacyKey = request.headers.get('x-openrouter-key');
+  if (legacyKey && !providerKeys.openrouter) {
+    providerKeys.openrouter = legacyKey;
+  }
+
+  if (Object.keys(providerKeys).length === 0) {
+    return NextResponse.json({ error: 'No provider keys provided' }, { status: 401 });
+  }
+
+  const allModels: AIModel[] = [];
+  const fetchPromises: Promise<void>[] = [];
+
+  for (const [provider, apiKey] of Object.entries(providerKeys)) {
+    if (!apiKey) continue;
+    fetchPromises.push(
+      fetchModelsForProvider(provider as ProviderType, apiKey)
+        .then((models) => { allModels.push(...models); })
+        .catch(() => {})
+    );
   }
 
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/models?output_modalities=all', {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'HTTP-Referer': request.headers.get('referer') || 'http://localhost:3000',
-        'X-Title': 'Aperture',
-      },
-    });
-
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: `OpenRouter error: ${res.status}` },
-        { status: res.status }
-      );
-    }
-
-    const data = await res.json();
-    return NextResponse.json(data);
+    await Promise.allSettled(fetchPromises);
+    allModels.sort((a, b) => a.name.localeCompare(b.name));
+    return NextResponse.json({ data: allModels });
   } catch {
     return NextResponse.json(
-      { error: 'Failed to fetch models' },
+      { error: 'Failed to fetch models from providers' },
       { status: 500 }
     );
   }

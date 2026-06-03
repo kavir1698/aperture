@@ -1,16 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { OpenRouterModel } from '@/lib/types';
+import type { AIModel } from '@/lib/types';
 
 interface ModelState {
-  models: OpenRouterModel[];
+  models: AIModel[];
   selectedModelId: string;
   isLoadingModels: boolean;
   fetchVersion: number;
-  setModels: (models: OpenRouterModel[]) => void;
+  setModels: (models: AIModel[]) => void;
   setSelectedModelId: (id: string) => void;
   setLoadingModels: (loading: boolean) => void;
-  getSelectedModel: () => OpenRouterModel | undefined;
+  getSelectedModel: () => AIModel | undefined;
   bumpFetchVersion: () => void;
 }
 

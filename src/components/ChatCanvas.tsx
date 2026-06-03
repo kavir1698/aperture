@@ -5,7 +5,7 @@ import { useChatStore } from '@/stores/chat-store';
 import { useConfigStore } from '@/stores/config-store';
 import { useModelStore } from '@/stores/model-store';
 import { v4 as uuidv4 } from 'uuid';
-import type { ChatMessage, ToolCall, TokenUsage } from '@/lib/types';
+import type { ChatMessage, ToolCall, TokenUsage, ProviderType } from '@/lib/types';
 import {
   extractImagesFromContent,
   getImageModelModalities,
@@ -14,6 +14,13 @@ import {
   calculateCost,
 } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { getProviderForModel } from '@/lib/providers/registry';
+
+const PROVIDER_LABELS: Record<ProviderType, { label: string; classes: string }> = {
+  openrouter: { label: 'OR', classes: 'bg-blue-600/20 text-blue-400 border-blue-600/30' },
+  openai: { label: 'OpenAI', classes: 'bg-green-600/20 text-green-400 border-green-600/30' },
+  anthropic: { label: 'Claude', classes: 'bg-orange-600/20 text-orange-400 border-orange-600/30' },
+};
 import MessageCard from './MessageCard';
 import ChatInput from './ChatInput';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -38,7 +45,7 @@ export default function ChatCanvas() {
     setChatModel,
     setChatSystemPrompt,
   } = useChatStore();
-  const { apiKey, namingModelId, systemPrompts, mcpServers } = useConfigStore();
+  const { apiKey, getApiKeyForModel, namingModelId, systemPrompts, mcpServers } = useConfigStore();
   const models = useModelStore((s) => s.models);
   const selectedModelId = useModelStore((s) => s.selectedModelId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -52,6 +59,10 @@ export default function ChatCanvas() {
   const chatSystemPromptId = session?.systemPromptId;
 
   const modelIdForChat = session?.modelId || selectedModelId;
+  const modelProvider = useMemo<ProviderType>(() => {
+    const model = models.find((m) => m.id === modelIdForChat);
+    return model?.provider || getProviderForModel(modelIdForChat);
+  }, [models, modelIdForChat]);
   const modelName = useMemo(() => {
     return models.find((m) => m.id === modelIdForChat)?.name || modelIdForChat.split('/').pop() || modelIdForChat;
   }, [models, modelIdForChat]);
@@ -372,7 +383,9 @@ export default function ChatCanvas() {
       files: { name: string; content: string }[],
       skipUserMessage = false,
     ) => {
-      if (!activeChatId || !apiKey) return;
+      if (!activeChatId) return;
+      const chatApiKey = getApiKeyForModel(modelProvider);
+      if (!chatApiKey) return;
 
       if (!skipUserMessage) {
         const userMsg: ChatMessage = {
@@ -445,9 +458,12 @@ export default function ChatCanvas() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-openrouter-key': apiKey,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            provider: modelProvider,
+            apiKey: chatApiKey,
+          }),
           signal: controller.signal,
         });
 
@@ -497,9 +513,12 @@ export default function ChatCanvas() {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'x-openrouter-key': apiKey,
             },
-            body: JSON.stringify(fallbackPayload),
+            body: JSON.stringify({
+              ...fallbackPayload,
+              provider: modelProvider,
+              apiKey: chatApiKey,
+            }),
             signal: controller.signal,
           });
 
@@ -609,9 +628,12 @@ export default function ChatCanvas() {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'x-openrouter-key': apiKey,
               },
-              body: JSON.stringify(followPayload),
+              body: JSON.stringify({
+                ...followPayload,
+                provider: modelProvider,
+                apiKey: chatApiKey,
+              }),
               signal: controller.signal,
             });
 
@@ -665,7 +687,14 @@ export default function ChatCanvas() {
       }
 
       // Auto-name the chat if a naming model is configured and this was the first exchange
-      if (namingModelId && apiKey && activeChatId) {
+      if (namingModelId && activeChatId) {
+        const namingProvider = getProviderForModel(namingModelId);
+        const namingApiKey = getApiKeyForModel(namingProvider);
+        if (!namingApiKey) {
+          setLoading(false);
+          setStreamingContent('');
+          return;
+        }
         const currentSession = useChatStore.getState().sessions.find((s) => s.id === activeChatId);
         console.log('[auto-name] checking', { namingModelId, chatName: currentSession?.name, msgCount: currentSession?.messages.length });
         if (currentSession?.name === 'New Chat' && currentSession.messages.length >= 2) {
@@ -681,10 +710,11 @@ export default function ChatCanvas() {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
-                  'x-openrouter-key': apiKey,
                 },
                 body: JSON.stringify({
                   model: namingModelId,
+                  provider: namingProvider,
+                  apiKey: namingApiKey,
                   stream: false,
                   messages: [
                     {
@@ -738,7 +768,8 @@ export default function ChatCanvas() {
     },
     [
       activeChatId,
-      apiKey,
+      getApiKeyForModel,
+      modelProvider,
       namingModelId,
       renameChat,
       addMessage,
@@ -930,7 +961,14 @@ export default function ChatCanvas() {
                           m.id === (session?.modelId || selectedModelId) && 'bg-blue-600/20 text-blue-300'
                         )}
                       >
-                        <div className="font-medium text-zinc-200 truncate">{m.name}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-zinc-200 truncate">{m.name}</span>
+                          {m.provider && PROVIDER_LABELS[m.provider] && (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full border leading-none shrink-0 ${PROVIDER_LABELS[m.provider].classes}`}>
+                              {PROVIDER_LABELS[m.provider].label}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-zinc-500 truncate">{m.id}</div>
                       </button>
                     ))
@@ -940,10 +978,10 @@ export default function ChatCanvas() {
             )}
           </div>
         </div>
-        {!apiKey && (
+        {!getApiKeyForModel(modelProvider) && (
           <div className="flex items-center gap-1.5 text-yellow-500/90 text-xs bg-yellow-500/5 border border-yellow-500/20 px-2 py-1 rounded-full">
             <AlertCircle size={11} />
-            No API key
+            No API key for {modelProvider === 'openrouter' ? 'OpenRouter' : modelProvider === 'openai' ? 'OpenAI' : 'Anthropic'}
           </div>
         )}
       </div>

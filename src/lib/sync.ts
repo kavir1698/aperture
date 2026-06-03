@@ -32,6 +32,12 @@ export function useFileSync() {
 
         const configState = useConfigStore.getState();
         configState.setApiKey(data.config.apiKey || configState.apiKey);
+
+        if (data.config.apiKeys) {
+          configState.setProviderApiKey('openai', data.config.apiKeys.openai || '');
+          configState.setProviderApiKey('anthropic', data.config.apiKeys.anthropic || '');
+        }
+
         if (data.config.namingModelId) configState.setNamingModelId(data.config.namingModelId);
 
         if (data.config.systemPrompts.length > 0) {
@@ -72,6 +78,8 @@ export function useFileSync() {
       const payload: PersistedData = {
         config: {
           apiKey: configState.apiKey,
+          apiKeys: configState.apiKeys,
+          providers: configState.providers,
           namingModelId: configState.namingModelId,
           systemPrompts: configState.systemPrompts,
           activeSystemPromptId: configState.activeSystemPromptId,

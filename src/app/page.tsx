@@ -63,7 +63,7 @@ export default function Home() {
             <SettingsSection title="Model" icon={<span className="text-sm">🤖</span>}>
               <ModelSelector />
             </SettingsSection>
-            <SettingsSection title="API Key" icon={<span className="text-sm">🔑</span>}>
+            <SettingsSection title="API Keys" icon={<span className="text-sm">🔑</span>}>
               <ApiKeyConfig />
             </SettingsSection>
             <SettingsSection title="Auto-Naming" icon={<span className="text-sm">✏️</span>}>
