@@ -18,7 +18,7 @@ interface ChatState {
   setChatSystemPrompt: (chatId: string, systemPromptId: string | null) => void;
   setActiveChat: (id: string | null) => void;
   addMessage: (chatId: string, message: ChatMessage) => void;
-  updateMessage: (chatId: string, messageId: string, content: string) => void;
+  updateMessage: (chatId: string, messageId: string, content: string, toolCalls?: ChatMessage['toolCalls']) => void;
   updateMessageImages: (chatId: string, messageId: string, images: string[]) => void;
   deleteMessage: (chatId: string, messageId: string) => void;
   truncateAfter: (chatId: string, messageId: string) => void;
@@ -86,7 +86,7 @@ export const useChatStore = create<ChatState>()(
               : s
           ),
         })),
-      updateMessage: (chatId, messageId, content) =>
+      updateMessage: (chatId, messageId, content, toolCalls) =>
         set((state) => ({
           sessions: state.sessions.map((s) =>
             s.id === chatId
@@ -94,7 +94,7 @@ export const useChatStore = create<ChatState>()(
                   ...s,
                   messages: s.messages.map((m) =>
                     m.id === messageId
-                      ? { ...m, content, edited: m.content !== '' && m.content !== content }
+                      ? { ...m, content, toolCalls: toolCalls !== undefined ? toolCalls : m.toolCalls, edited: m.content !== '' && m.content !== content }
                       : m
                   ),
                   updatedAt: Date.now(),

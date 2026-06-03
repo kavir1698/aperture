@@ -6,6 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import ChatCanvas from "@/components/ChatCanvas";
 import ModelSelector from '@/components/ModelSelector';
 import ApiKeyConfig, { SystemPromptConfig } from '@/components/ApiKeyConfig';
+import NamingModelSelector from '@/components/NamingModelSelector';
 import McpConfig from '@/components/McpConfig';
 
 type SidebarTab = 'chats' | 'settings';
@@ -24,6 +25,7 @@ export default function Home() {
             <h2 className="text-lg font-semibold text-zinc-200">Settings</h2>
             <ModelSelector />
             <ApiKeyConfig />
+            <NamingModelSelector />
             <SystemPromptConfig />
             <McpConfig />
           </div>

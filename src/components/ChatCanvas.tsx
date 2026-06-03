@@ -27,13 +27,14 @@ export default function ChatCanvas() {
     updateMessageImages,
     deleteMessage,
     truncateAfter,
+    renameChat,
     setLoading,
     setStreamingContent,
     appendStreamingContent,
     setChatModel,
     setChatSystemPrompt,
   } = useChatStore();
-  const { apiKey, systemPrompts, mcpServers } = useConfigStore();
+  const { apiKey, namingModelId, systemPrompts, mcpServers } = useConfigStore();
   const models = useModelStore((s) => s.models);
   const selectedModelId = useModelStore((s) => s.selectedModelId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -492,7 +493,7 @@ export default function ChatCanvas() {
 
         // Handle tool calls — loop until no more tool calls or max iterations
         if (toolCalls && toolCalls.length > 0) {
-          updateMessage(activeChatId, assistantId, fullContent || 'Running tools...');
+          updateMessage(activeChatId, assistantId, fullContent || '', toolCalls);
 
           let currentToolCalls = toolCalls;
           let currentContent = fullContent || '';
@@ -572,7 +573,7 @@ export default function ChatCanvas() {
           }
 
           updateMessage(activeChatId, followUpAssistantId, currentContent);
-          updateMessage(activeChatId, assistantId, fullContent || JSON.stringify(toolCalls));
+          updateMessage(activeChatId, assistantId, fullContent);
         } else {
           updateMessage(activeChatId, assistantId, fullContent);
         }
@@ -592,12 +593,84 @@ export default function ChatCanvas() {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
       }
+
+      // Auto-name the chat if a naming model is configured and this was the first exchange
+      if (namingModelId && apiKey && activeChatId) {
+        const currentSession = useChatStore.getState().sessions.find((s) => s.id === activeChatId);
+        console.log('[auto-name] checking', { namingModelId, chatName: currentSession?.name, msgCount: currentSession?.messages.length });
+        if (currentSession?.name === 'New Chat' && currentSession.messages.length >= 2) {
+          const firstUserMsg = currentSession.messages.find((m) => m.role === 'user');
+          const assistantMsgs = currentSession.messages.filter((m) => m.role === 'assistant');
+          const lastAssistantMsg = assistantMsgs[assistantMsgs.length - 1];
+          console.log('[auto-name] found messages', { hasUser: !!firstUserMsg, assistantContentLen: lastAssistantMsg?.content?.length });
+          if (firstUserMsg && lastAssistantMsg?.content && lastAssistantMsg.content.length > 0) {
+            try {
+              const truncatedAssistant = lastAssistantMsg.content.substring(0, 500);
+              console.log('[auto-name] sending API request...');
+              const nameRes = await fetch('/api/chat', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-openrouter-key': apiKey,
+                },
+                body: JSON.stringify({
+                  model: namingModelId,
+                  stream: false,
+                  messages: [
+                    {
+                      role: 'system',
+                      content: 'You are a title generator. Given a conversation, output ONLY a short title (max 6 words). Do not include quotes, punctuation, or any other text. Just the title.',
+                    },
+                    {
+                      role: 'user',
+                      content: `Generate a title for this conversation:\n\nUser: ${firstUserMsg.content}\nAssistant: ${truncatedAssistant}`,
+                    },
+                  ],
+                  temperature: 0.2,
+                  max_tokens: 20,
+                }),
+              });
+              console.log('[auto-name] API response status:', nameRes.status);
+              if (nameRes.ok) {
+                const data = await nameRes.json();
+                const rawTitle = data.choices?.[0]?.message?.content || '';
+                console.log('[auto-name] raw title response:', JSON.stringify(rawTitle));
+                const title = rawTitle
+                  .replace(/^["'`\s]+/, '')
+                  .replace(/["'`\s]+$/, '')
+                  .replace(/^Title:\s*/i, '')
+                  .replace(/^Here( is|'s)? (a |the )?title:\s*/i, '')
+                  .replace(/[\n\r]+/g, ' ')
+                  .trim();
+                console.log('[auto-name] cleaned title:', JSON.stringify(title), 'length:', title.length);
+                if (title && title.length > 0 && title.length < 80) {
+                  renameChat(activeChatId, title);
+                  console.log('[auto-name] renamed chat to:', title);
+                } else {
+                  console.log('[auto-name] title rejected (empty or too long)');
+                }
+              } else {
+                console.error('[auto-name] API returned status', nameRes.status);
+              }
+            } catch (err) {
+              console.error('[auto-name] Failed to name chat:', err);
+            }
+          } else {
+            console.log('[auto-name] skipped: missing messages or content');
+          }
+        } else {
+          console.log('[auto-name] skipped: not a new chat or not enough messages');
+        }
+      }
+
       setLoading(false);
       setStreamingContent('');
     },
     [
       activeChatId,
       apiKey,
+      namingModelId,
+      renameChat,
       addMessage,
       updateMessage,
       updateMessageImages,
@@ -671,6 +744,7 @@ export default function ChatCanvas() {
         }
       } else if (msg.role === 'user') {
         truncateAfter(activeChatId, messageId);
+        deleteMessage(activeChatId, messageId);
         handleSend(msg.content, msg.images || [], msg.files || []);
       }
     },
@@ -791,7 +865,7 @@ export default function ChatCanvas() {
         ) : (
           <div className="divide-y divide-zinc-800/50">
             {messages
-              .filter((m) => m.role !== 'system')
+              .filter((m) => m.role !== 'system' && m.role !== 'tool')
               .map((msg) => (
                 <MessageCard
                   key={msg.id}

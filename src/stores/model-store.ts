@@ -15,7 +15,7 @@ interface ModelState {
 
 export const useModelStore = create<ModelState>()((set, get) => ({
   models: [],
-  selectedModelId: 'meta-llama/llama-3.3-70b-instruct',
+  selectedModelId: 'deepseek/deepseek-v4-flash',
   isLoadingModels: false,
   fetchVersion: 0,
   setModels: (models) => set({ models, isLoadingModels: false }),
