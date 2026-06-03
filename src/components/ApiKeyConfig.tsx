@@ -101,8 +101,8 @@ export function SystemPromptConfig() {
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
             placeholder="System prompt content..."
-            rows={3}
-            className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm text-zinc-200 outline-none focus:border-blue-500 resize-none"
+            rows={6}
+            className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm text-zinc-200 outline-none focus:border-blue-500 resize-y min-h-[80px]"
           />
           <div className="flex gap-2">
             <button
@@ -152,18 +152,20 @@ export function SystemPromptConfig() {
             </button>
           </div>
           {editingId === prompt.id && (
-            <div className="pl-2 space-y-2">
+            <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-700 space-y-2">
               <input
                 type="text"
                 defaultValue={prompt.name}
                 onBlur={(e) => updateSystemPrompt(prompt.id, { name: e.target.value })}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-sm text-zinc-200 outline-none"
+                className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm text-zinc-200 outline-none focus:border-blue-500"
+                placeholder="Prompt name"
               />
               <textarea
                 defaultValue={prompt.content}
                 onBlur={(e) => updateSystemPrompt(prompt.id, { content: e.target.value })}
-                rows={3}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-sm text-zinc-200 outline-none resize-none"
+                rows={6}
+                className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm text-zinc-200 outline-none focus:border-blue-500 resize-y min-h-[80px]"
+                placeholder="System prompt content"
               />
             </div>
           )}
