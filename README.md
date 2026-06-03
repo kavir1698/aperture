@@ -1,6 +1,6 @@
 # Aperture
 
-A dark-mode-first, multimodal chat client for the [OpenRouter](https://openrouter.ai) API with Model Context Protocol (MCP) support. A single-user, self-hosted web application that gives you a polished interface to hundreds of AI models for text or image generation.
+A dark-mode-first, multimodal chat client for [OpenRouter](https://openrouter.ai), [OpenAI](https://platform.openai.com), and [Anthropic](https://console.anthropic.com) APIs with Model Context Protocol (MCP) support. A single-user, self-hosted web application that gives you a polished interface to hundreds of AI models for text or image generation.
 
 ## Features
 
@@ -14,7 +14,9 @@ A dark-mode-first, multimodal chat client for the [OpenRouter](https://openroute
 - **Auto-naming** — after the first exchange, a configurable naming model generates a concise session title
 
 ### Model Selection
-- **Dynamic model catalog** — fetches all available OpenRouter models on launch
+- **Multi-provider** — supports OpenRouter, OpenAI, and Anthropic models with per-provider API keys
+- **Dynamic model catalog** — fetches all available models from configured providers on launch
+- **Provider badges** — color-coded labels (OR / OpenAI / Claude) in model dropdowns
 - **Searchable combobox** — filter by model name or ID
 - **Per-session model** — each chat can use a different model independently
 - **Manual refresh** — refresh the model list without reloading the page
@@ -66,7 +68,10 @@ A dark-mode-first, multimodal chat client for the [OpenRouter](https://openroute
 ### Prerequisites
 
 - [Node.js](https://nodejs.org) 22 or later
-- An [OpenRouter API key](https://openrouter.ai/keys)
+- An API key from at least one of:
+  - [OpenRouter](https://openrouter.ai/keys) (default)
+  - [OpenAI](https://platform.openai.com/api-keys)
+  - [Anthropic](https://console.anthropic.com)
 
 ### Development
 
@@ -150,6 +155,11 @@ docker compose up -d
 docker run -v $(pwd)/data:/app/data -e APERTURE_DATA_DIR=/app/data -p 3000:3000 aperture
 ```
 
+## Todo / Known Limitations
+
+- [ ] **MCP tool execution for OpenAI & Anthropic** — MCP tool calls are currently only supported through OpenRouter. OpenAI and Anthropic use different tool call formats that need adapter logic.
+- [ ] **Image generation for OpenAI & Anthropic** — image generation modalities are only implemented for OpenRouter. OpenAI (DALL-E) and Anthropic (no native image gen) need provider-specific handling.
+
 ## Configuration
 
 | Environment Variable | Description | Default |
@@ -184,11 +194,15 @@ src/
 │   ├── ApiKeyConfig.tsx        API key + system prompt management
 │   ├── McpConfig.tsx           MCP server CRUD + connection testing
 │   └── DataFileConfig.tsx      View/change data file path
-├── lib/
+  ├── lib/
 │   ├── storage.ts              JSON file persistence layer
 │   ├── sync.ts                 Client-side state sync with debounce
 │   ├── types.ts                TypeScript interfaces
-│   └── utils.ts                Cost calculation, image extraction, base64 helpers
+│   ├── utils.ts                Cost calculation, image extraction, base64 helpers
+│   └── providers/
+│       ├── openai-compatible.ts  Shared adapter for OpenRouter + OpenAI
+│       ├── anthropic.ts          Anthropic Messages API adapter
+│       └── registry.ts           Provider routing + model fetching
 └── stores/
     ├── chat-store.ts           Zustand store for sessions + messages
     ├── config-store.ts         Zustand store for API key + system prompts + MCP
@@ -197,7 +211,7 @@ src/
 
 ### Data Flow
 
-1. All OpenRouter API calls are proxied through Next.js **Route Handlers** to avoid CORS and keep the API key server-side.
+1. All API calls are proxied through Next.js **Route Handlers** to avoid CORS and keep API keys server-side. Requests are routed to the correct provider based on the model's origin.
 2. SSE streaming is intercepted server-side to extract `usage` and `tool_calls` metadata as typed JSON events.
 3. Client-side state is managed by **Zustand** with localStorage persistence as a fallback initialization layer.
 4. On every state change, a **debounced PUT** to `/api/data` saves the full state to disk.
