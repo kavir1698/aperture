@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
             const initResult = await sendLocalRequest(proc, 'initialize', {
               protocolVersion: '2024-11-05',
               capabilities: { tools: {} },
-              clientInfo: { name: 'chatui', version: '0.1.0' },
+              clientInfo: { name: 'aperture', version: '0.1.0' },
             });
 
             if (initResult && typeof initResult === 'object' && 'error' in initResult) {
@@ -215,7 +215,7 @@ export async function POST(request: NextRequest) {
           const initResult = await sendMcpRequest(proc, 'initialize', {
             protocolVersion: '2024-11-05',
             capabilities: { tools: {} },
-            clientInfo: { name: 'chatui', version: '0.1.0' },
+            clientInfo: { name: 'aperture', version: '0.1.0' },
           });
 
           if (initResult && typeof initResult === 'object' && 'error' in initResult) {

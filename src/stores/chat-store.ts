@@ -163,7 +163,7 @@ export const useChatStore = create<ChatState>()(
       },
     }),
     {
-      name: 'chatui-chats',
+      name: 'aperture-chats',
       partialize: (state) => ({
         sessions: state.sessions,
         activeChatId: state.activeChatId,

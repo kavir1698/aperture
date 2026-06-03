@@ -65,7 +65,7 @@ export const useConfigStore = create<ConfigState>()(
         })),
     }),
     {
-      name: 'chatui-config',
+      name: 'aperture-config',
       partialize: (state) => ({
         apiKey: state.apiKey,
         namingModelId: state.namingModelId,

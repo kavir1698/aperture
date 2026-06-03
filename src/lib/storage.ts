@@ -19,9 +19,9 @@ export interface PersistedData {
 }
 
 const BOOTSTRAP_PATH = (() => {
-  if (process.env.CHATUI_DATA_FILE) return process.env.CHATUI_DATA_FILE;
-  const dir = process.env.CHATUI_DATA_DIR || process.cwd();
-  return path.join(dir, 'chatui-data.json');
+  if (process.env.APERTURE_DATA_FILE) return process.env.APERTURE_DATA_FILE;
+  const dir = process.env.APERTURE_DATA_DIR || process.cwd();
+  return path.join(dir, 'aperture-data.json');
 })();
 
 function readJson(filePath: string): Record<string, unknown> | null {

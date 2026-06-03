@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ChatUI — OpenRouter Chat Client",
+  title: "Aperture — OpenRouter Chat Client",
   description: "Multimodal OpenRouter Chat Client with MCP support",
 };
 

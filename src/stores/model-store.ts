@@ -31,7 +31,7 @@ export const useModelStore = create<ModelState>()(
       bumpFetchVersion: () => set((s) => ({ fetchVersion: s.fetchVersion + 1 })),
     }),
     {
-      name: 'chatui-model',
+      name: 'aperture-model',
       partialize: (state) => ({
         selectedModelId: state.selectedModelId,
       }),

@@ -59,7 +59,7 @@ export default function DataFileConfig() {
             type="text"
             value={inputPath}
             onChange={(e) => setInputPath(e.target.value)}
-            placeholder="C:\path\to\chatui-data.json"
+            placeholder="C:\path\to\aperture-data.json"
             className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-blue-500 transition-colors font-mono"
             spellCheck={false}
           />
